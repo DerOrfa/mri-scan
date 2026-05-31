@@ -1,0 +1,40 @@
+// Copyright © SixtyFPS GmbH <info@slint.dev>
+// SPDX-License-Identifier: MIT
+
+import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export struct Server {
+    name: string,
+    price: float,
+}
+
+export component MainWindow inherits Window {
+    // The symbols and prices here are just to show something in the live-preview. They'll be replaced
+    // with fresh data on start-up.
+    in-out property <[Server]> stocks: [
+        {
+            name: "AAPL.US",
+            price: 0,
+        },
+        {
+            name: "MSFT.US",
+            price: 0,
+        },
+        { name: "AMZN.US", price: 0 },
+    ];
+
+    VerticalBox {
+        padding: 10px;
+
+        for stock in root.stocks: HorizontalBox {
+            alignment: start;
+            Text {
+                text: stock.name;
+            }
+
+            Text {
+                text: "$\{stock.price.to-fixed(2)}";
+            }
+        }
+    }
+}
