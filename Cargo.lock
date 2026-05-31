@@ -4663,7 +4663,6 @@ version = "0.1.0"
 dependencies = [
  "async-compat",
  "reqwest",
- "serde",
  "slint",
  "slint-build",
  "tokio",
