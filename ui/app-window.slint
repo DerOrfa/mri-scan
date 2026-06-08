@@ -1,7 +1,7 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: MIT
 
-import { Palette, ListView, VerticalBox } from "std-widgets.slint";
+import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox } from "std-widgets.slint";
 
 export struct Server {
     name: string,
@@ -9,23 +9,56 @@ export struct Server {
     online: bool,
 }
 
-export component MainWindow inherits Window {
-    // The symbols and prices here are just to show something in the live-preview. They'll be replaced
-    // with fresh data on start-up.
-    in-out property <[Server]> servers;
+component ServerSetup inherits Dialog {
+    in-out property <Server> server;
+    GridBox {
+        Row {
+            Text {text: "Name:";}
+            LineEdit {text <=> server.name;}
+        }
+        Row {
+            Text {text: "Url:";}
+            LineEdit {text <=> server.url;}
+        }
+    }
+    StandardButton { kind: ok; }
+    StandardButton { kind: cancel; }
+}
 
-    VerticalBox {
-        padding: 10px;
-        ListView {
-            for svr in servers : Rectangle {
-                height: 20px;
-                width: parent.width;
-                Text {
-                    x: 0;
-                    text: svr.name;
-                    color: svr.online ? #00ff00:Palette.foreground;
+export component MainWindow inherits Window {
+    min-width: 300px;
+    min-height: 300px;
+    in-out property <[Server]> servers;
+    VerticalLayout {
+        VerticalBox {
+            height: 50%;
+            Rectangle {
+                border-color: Palette.border;
+                border-width: 2px;
+                ListView {
+                    for svr in servers : VerticalBox {
+                        Button {
+                            text: svr.name + (svr.online ? " online":" offline");
+                        }
+                    }
                 }
             }
+            Button { text:"Add server"; }
+        }
+        VerticalBox {
+            Rectangle {
+                border-color: Palette.border;
+                border-width: 2px;
+                ListView {
+                    for svr in servers : VerticalBox {
+                        Button {
+                            text: svr.name + (svr.online ? " online":" offline");
+                        }
+                        setup := ServerSetup{server: svr;}
+                    }
+                }
+            }
+            Button { text:"Add server"; }
         }
     }
 }

@@ -6,13 +6,13 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-slint = "1.14.1"
+slint = "1.16"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "net", "io-util"] }
 async-compat = "0.2.5"
 reqwest = { version = "0.13.4", features = ["json"] }
 
 [build-dependencies]
-slint-build = "1.14.1"
+slint-build = "1.16"
 
 [profile.release]
 codegen-units = 1
