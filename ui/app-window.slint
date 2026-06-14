@@ -9,17 +9,28 @@ export struct Server {
     online: bool,
 }
 
-component ServerSetup inherits Dialog {
+export component ServerSetup inherits Dialog {
     in-out property <Server> server;
     GridBox {
         Row {
-            Text {text: "Name:";}
-            LineEdit {text <=> server.name;}
+            Text {
+                text: "Name:";
+                vertical-alignment: center;
+            }
+            LineEdit {
+                text <=> server.name;
+            }
         }
         Row {
-            Text {text: "Url:";}
-            LineEdit {text <=> server.url;}
+            Text {
+                vertical-alignment: center;
+                text: "Url:";
+            }
+            LineEdit {
+                text <=> server.url;
+            }
         }
+        Row {HorizontalLayout {}}
     }
     StandardButton { kind: ok; }
     StandardButton { kind: cancel; }
@@ -40,21 +51,6 @@ export component MainWindow inherits Window {
                         Button {
                             text: svr.name + (svr.online ? " online":" offline");
                         }
-                    }
-                }
-            }
-            Button { text:"Add server"; }
-        }
-        VerticalBox {
-            Rectangle {
-                border-color: Palette.border;
-                border-width: 2px;
-                ListView {
-                    for svr in servers : VerticalBox {
-                        Button {
-                            text: svr.name + (svr.online ? " online":" offline");
-                        }
-                        setup := ServerSetup{server: svr;}
                     }
                 }
             }
