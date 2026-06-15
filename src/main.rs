@@ -1,14 +1,15 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: MIT
 
-use slint::Model;
+use std::rc::Rc;
+use slint::{Model, VecModel};
 
 use async_compat::Compat;
 use tokio::task::JoinSet;
 
 slint::include_modules!();
 
-async fn check_servers(model: slint::ModelRc<Server>) {
+async fn check_servers(model: Rc<VecModel<Server>>) {
 	let mut set = JoinSet::new();
 	for (svr,index) in model.iter().zip(0..){
 		set.spawn(async move {
@@ -29,17 +30,40 @@ async fn check_servers(model: slint::ModelRc<Server>) {
 
 fn main() -> Result<(), slint::PlatformError> {
 	let main_window = MainWindow::new()?;
+	let server_setup = Rc::new(ServerSetup::new()?);
 
-	let model = slint::VecModel::from_slice(&[
-		Server { name: "google".into(), url:"https://www.google.de".into(), online:false },
-		Server { name: "heise".into(), url:"https://www.heise.de".into(), online:false },
-	]);
+	let model = Rc::new(slint::VecModel::from_iter([
+		Server {id:1, name: "google".into(), url:"https://www.google.de".into(), online:false },
+		Server {id:2, name: "heise".into(), url:"https://www.heise.de".into(), online:false },
+	]));
 
-	main_window.set_servers(model.clone());
-
-	main_window.show()?;
-
+	main_window.set_servers(model.clone().into());
 	slint::spawn_local(Compat::new(check_servers(model.clone()))).unwrap();
+
+	let srv=server_setup.clone();
+	let mdl = model.clone();
+	server_setup.on_confirm(move|| {
+		let server = srv.get_server();
+		if let Some(pos) = mdl.iter().position(|s| s.id == server.id) {
+			mdl.set_row_data(pos, server);
+		} else {
+			mdl.push(server);
+		}
+		slint::spawn_local(Compat::new(check_servers(mdl.clone()))).unwrap();
+		srv.hide().unwrap()
+	});
+
+	let srv= server_setup.clone();
+	server_setup.on_canceled(move || srv.hide().unwrap());
+
+	main_window.on_change_server(move|id| {
+		if let Some(server) = model.iter().find(|s| s.id == id) {
+			server_setup.set_server(server);
+		} else {
+			server_setup.set_server(Server::default());
+		}
+		server_setup.show().unwrap()
+	});
 
 	main_window.run()
 }

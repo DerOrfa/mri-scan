@@ -6,43 +6,50 @@ import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineE
 export struct Server {
     name: string,
     url: string,
+    id: int,
     online: bool,
 }
 
 export component ServerSetup inherits Dialog {
     in-out property <Server> server;
+    height: 150px;
+    preferred-width: 400px;
+    callback confirm();
+    callback canceled();
     GridBox {
         Row {
             Text {
                 text: "Name:";
                 vertical-alignment: center;
             }
-            LineEdit {
-                text <=> server.name;
-            }
+            LineEdit {text <=> server.name;}
         }
         Row {
             Text {
                 vertical-alignment: center;
                 text: "Url:";
             }
-            LineEdit {
-                text <=> server.url;
-            }
+            LineEdit {text <=> server.url;}
         }
         Row {HorizontalLayout {}}
     }
-    StandardButton { kind: ok; }
-    StandardButton { kind: cancel; }
+    StandardButton {
+    	kind: ok;
+    	clicked => confirm();
+	}
+    StandardButton {
+    	kind: cancel;
+    	clicked => canceled();
+	}
 }
 
 export component MainWindow inherits Window {
     min-width: 300px;
     min-height: 300px;
     in-out property <[Server]> servers;
+    callback change_server(int);
     VerticalLayout {
         VerticalBox {
-            height: 50%;
             Rectangle {
                 border-color: Palette.border;
                 border-width: 2px;
@@ -50,11 +57,15 @@ export component MainWindow inherits Window {
                     for svr in servers : VerticalBox {
                         Button {
                             text: svr.name + (svr.online ? " online":" offline");
+                            clicked => change_server(svr.id);
                         }
                     }
                 }
             }
-            Button { text:"Add server"; }
+            Button {
+            	text:"Add server";
+            	clicked => change_server(0);
+			}
         }
     }
 }
