@@ -42,7 +42,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 	let srv=server_setup.clone();
 	let mdl = model.clone();
-	server_setup.on_confirm(move|| {
+	server_setup.on_ok_clicked(move|| {
 		let server = srv.get_server();
 		if let Some(pos) = mdl.iter().position(|s| s.id == server.id) {
 			mdl.set_row_data(pos, server);
@@ -54,7 +54,7 @@ fn main() -> Result<(), slint::PlatformError> {
 	});
 
 	let srv= server_setup.clone();
-	server_setup.on_canceled(move || srv.hide().unwrap());
+	server_setup.on_cancel_clicked(move || srv.hide().unwrap());
 
 	main_window.on_change_server(move|id| {
 		if let Some(server) = model.iter().find(|s| s.id == id) {

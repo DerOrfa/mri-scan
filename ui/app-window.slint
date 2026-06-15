@@ -14,8 +14,6 @@ export component ServerSetup inherits Dialog {
     in-out property <Server> server;
     height: 150px;
     preferred-width: 400px;
-    callback confirm();
-    callback canceled();
     GridBox {
         Row {
             Text {
@@ -33,39 +31,33 @@ export component ServerSetup inherits Dialog {
         }
         Row {HorizontalLayout {}}
     }
-    StandardButton {
-    	kind: ok;
-    	clicked => confirm();
-	}
-    StandardButton {
-    	kind: cancel;
-    	clicked => canceled();
-	}
+    StandardButton {kind: ok;}
+    StandardButton {kind: cancel;}
 }
 
 export component MainWindow inherits Window {
-    min-width: 300px;
-    min-height: 300px;
-    in-out property <[Server]> servers;
-    callback change_server(int);
-    VerticalLayout {
-        VerticalBox {
-            Rectangle {
-                border-color: Palette.border;
-                border-width: 2px;
-                ListView {
-                    for svr in servers : VerticalBox {
-                        Button {
-                            text: svr.name + (svr.online ? " online":" offline");
-                            clicked => change_server(svr.id);
-                        }
-                    }
-                }
-            }
-            Button {
-            	text:"Add server";
-            	clicked => change_server(0);
+	min-width: 300px;
+	min-height: 300px;
+	in-out property <[Server]> servers;
+	callback change_server(int);
+	VerticalLayout {
+		VerticalBox {
+			Rectangle {
+				border-color: Palette.border;
+				border-width: 1px;
+				ListView {
+					for svr in servers : VerticalBox {
+						Button {
+							text: svr.name + (svr.online ? " online":" offline");
+							clicked => change_server(svr.id);
+						}
+					}
+				}
 			}
-        }
-    }
+			Button {
+				text:"Add server";
+				clicked => change_server(0);
+			}
+		}
+	}
 }
