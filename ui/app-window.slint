@@ -2,62 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox } from "std-widgets.slint";
-
-export struct Server {
-    name: string,
-    url: string,
-    id: int,
-    online: bool,
-}
-
-export component ServerSetup inherits Dialog {
-    in-out property <Server> server;
-    height: 150px;
-    preferred-width: 400px;
-    GridBox {
-        Row {
-            Text {
-                text: "Name:";
-                vertical-alignment: center;
-            }
-            LineEdit {text <=> server.name;}
-        }
-        Row {
-            Text {
-                vertical-alignment: center;
-                text: "Url:";
-            }
-            LineEdit {text <=> server.url;}
-        }
-        Row {HorizontalLayout {}}
-    }
-    StandardButton {kind: ok;}
-    StandardButton {kind: cancel;}
-}
+import { Server, ServerList } from "servers.slint";
+export { Server, ServerSetup } from "servers.slint";
 
 export component MainWindow inherits Window {
-	min-width: 300px;
-	min-height: 300px;
-	in-out property <[Server]> servers;
-	callback change_server(int);
-	VerticalLayout {
-		VerticalBox {
-			Rectangle {
-				border-color: Palette.border;
-				border-width: 1px;
-				ListView {
-					for svr in servers : VerticalBox {
-						Button {
-							text: svr.name + (svr.online ? " online":" offline");
-							clicked => change_server(svr.id);
-						}
-					}
-				}
-			}
-			Button {
-				text:"Add server";
-				clicked => change_server(0);
-			}
-		}
-	}
+    min-width: 300px;
+    min-height: 300px;
+    in-out property <[Server]> servers;
+    callback change_server(int);
+    ServerList {
+    	servers: servers;
+    	change_server(i) => {change_server(i)}
+    }
 }
