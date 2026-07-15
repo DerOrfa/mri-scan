@@ -1,0 +1,73 @@
+import { Palette, GridBox, StandardButton, LineEdit, VerticalBox, ListView, Button } from "std-widgets.slint";
+
+
+export struct Scanner {
+    name: string,
+    aet: string,
+    address: string,
+    id: int,
+    online: bool,
+}
+
+export component ScannerSetup inherits Dialog {
+    in-out property <Scanner> scanner;
+    height: 200px;
+    preferred-width: 400px;
+    callback confirm();
+    callback canceled();
+    GridBox {
+        Row {
+            Text {
+                text: "Name:";
+                vertical-alignment: center;
+            }
+            LineEdit {text <=> scanner.name;}
+        }
+        Row {
+            Text {
+                vertical-alignment: center;
+                text: "AET:";
+            }
+            LineEdit {text <=> scanner.aet;}
+        }
+        Row {
+            Text {
+                vertical-alignment: center;
+                text: "address:";
+            }
+            LineEdit {text <=> scanner.address;}
+        }
+        Row {HorizontalLayout {}}
+    }
+    StandardButton {
+    	kind: ok;
+    	clicked => confirm();
+	}
+    StandardButton {
+    	kind: cancel;
+    	clicked => canceled();
+	}
+}
+
+export component ScannerList inherits VerticalLayout {
+    in-out property <[Scanner]> scanners;
+    callback change_scanner(int);
+	VerticalBox {
+		Rectangle {
+			border-color: Palette.border;
+			border-width: 2px;
+			ListView {
+				for svr in scanners : VerticalBox {
+					Button {
+						text: svr.name + (svr.online ? " online":" offline");
+						clicked => change_scanner(svr.id);
+					}
+				}
+			}
+		}
+		Button {
+			text:"Add scanner";
+			clicked => change_scanner(0);
+		}
+	}
+}

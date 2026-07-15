@@ -4,14 +4,25 @@
 import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox } from "std-widgets.slint";
 import { Server, ServerList } from "servers.slint";
 export { Server, ServerSetup } from "servers.slint";
+import { Scanner, ScannerList } from "scanners.slint";
+export { Scanner, ScannerSetup } from "scanners.slint";
 
 export component MainWindow inherits Window {
     min-width: 300px;
     min-height: 300px;
     in-out property <[Server]> servers;
+    in-out property <[Scanner]> scanners;
     callback change_server(int);
-    ServerList {
-    	servers: servers;
-    	change_server(i) => {change_server(i)}
+    callback change_scanner(int);
+    VerticalLayout {
+		ScannerList {
+			scanners: scanners;
+			change_scanner(i) => change_scanner(i);
+		}
+		ServerList {
+			servers: servers;
+			change_server(i) => change_server(i);
+		}
     }
+
 }

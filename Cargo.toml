@@ -10,6 +10,8 @@ slint = "1.16"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "net", "io-util"] }
 async-compat = "0.2.5"
 reqwest = { version = "0.13.4", features = ["json"] }
+dimse = {git = "https://github.com/DerOrfa/dimse.git"}
+dicom = "0.10.0"
 
 [build-dependencies]
 slint-build = "1.16"

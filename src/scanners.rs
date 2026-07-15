@@ -1,0 +1,82 @@
+use crate::{MainWindow, Scanner, ScannerSetup};
+use async_compat::Compat;
+use dicom::dictionary_std::uids::STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND;
+use dicom::ul::FullAeAddr;
+use dimse::client::Client as Client;
+use dimse::definitions::RequestCode;
+use dimse::status::StatusOk;
+use slint::{ComponentHandle, Model, VecModel};
+use std::net::SocketAddr;
+use std::rc::Rc;
+use std::str::FromStr;
+use tokio::task::JoinSet;
+
+async fn echo(addr:FullAeAddr<SocketAddr>) -> dimse::error::Result<bool>
+{
+	let mut client = Client::new(addr.into(), Option::<&str>::None, []).await?;
+	client.new_request(RequestCode::C_ECHO,STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND,[])?;
+	match client.receive_response(RequestCode::C_ECHO).await?.status
+	{
+		Ok(StatusOk::Success(_)) => Ok(true),
+		Ok(r) => {
+			println!("Unexpected reply from {} to C-ECHO: {r}",client.peer_address());
+			Ok(false)
+		},
+		Err(e) => {
+			println!("Error reply from {} to C-ECHO: {e}",client.peer_address());
+			Err(e.into())
+		}
+	}
+
+}
+
+async fn check_scanners(model: Rc<VecModel<Scanner>>) {
+	let mut set = JoinSet::new();
+	for (scn,index) in model.iter().zip(0..){
+		set.spawn(async move {
+			let addr= FullAeAddr::new(scn.aet,SocketAddr::from_str(scn.address.as_str()).unwrap());
+			(echo(addr).await,index)
+		});
+	}
+	for (r,index) in set.join_all().await{
+		let mut data = model.row_data(index).unwrap();
+		data.online = if let Ok(online) = r {online} else { false };
+		model.set_row_data(index,data);
+	}
+}
+
+pub fn setup(main_window: &MainWindow) -> Result<(), slint::PlatformError> {
+	let scanner_setup = Rc::new(ScannerSetup::new()?);
+
+	let scanner_list = Rc::new(VecModel::from_iter([
+		Scanner {id:1, name: "7T".into(), aet:"TERRA-X".into(), address:"10.14.0.24:104".into(), online:false },
+	]));
+
+	let mdl = scanner_list.clone();
+	let stp= scanner_setup.clone();
+	scanner_setup.on_confirm(move|| {
+		let scanner = stp.get_scanner();
+		if let Some(pos) = mdl.iter().position(|s| s.id == scanner.id) {
+			mdl.set_row_data(pos, scanner);
+		} else {
+			mdl.push(scanner);
+		}
+		slint::spawn_local(Compat::new(check_scanners(mdl.clone()))).unwrap();
+		stp.hide().unwrap()
+	});
+	let stp= scanner_setup.clone();
+	scanner_setup.on_canceled(move || stp.hide().unwrap());
+
+	main_window.set_scanners(scanner_list.clone().into());
+	slint::spawn_local(Compat::new(check_scanners(scanner_list.clone()))).unwrap();
+
+	main_window.on_change_scanner(move|id| {
+		if let Some(server) = scanner_list.iter().find(|s| s.id == id) {
+			scanner_setup.set_scanner(server);
+		} else {
+			scanner_setup.set_scanner(Scanner::default());
+		}
+		scanner_setup.show().unwrap()
+	});
+	Ok(())
+}
