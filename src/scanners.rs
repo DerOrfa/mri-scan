@@ -1,4 +1,4 @@
-use crate::{MainWindow, Scanner, ScannerSetup};
+use crate::{Config, MainWindow, Scanner, ScannerSetup};
 use async_compat::Compat;
 use dicom::dictionary_std::uids::STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND;
 use dicom::ul::FullAeAddr;
@@ -6,6 +6,7 @@ use dimse::client::Client as Client;
 use dimse::definitions::RequestCode;
 use dimse::status::StatusOk;
 use slint::{ComponentHandle, Model, VecModel};
+use std::cell::Ref;
 use std::net::SocketAddr;
 use std::rc::Rc;
 use std::str::FromStr;
@@ -45,12 +46,10 @@ async fn check_scanners(model: Rc<VecModel<Scanner>>) {
 	}
 }
 
-pub fn setup(main_window: &MainWindow) -> Result<(), slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<(), slint::PlatformError> {
 	let scanner_setup = Rc::new(ScannerSetup::new()?);
 
-	let scanner_list = Rc::new(VecModel::from_iter([
-		Scanner {id:1, name: "7T".into(), aet:"TERRA-X".into(), address:"10.14.0.24:104".into(), online:false },
-	]));
+	let scanner_list = conf.scanner.0.clone();
 
 	let mdl = scanner_list.clone();
 	let stp= scanner_setup.clone();

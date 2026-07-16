@@ -1,6 +1,6 @@
 import { Palette, GridBox, StandardButton, LineEdit, VerticalBox, ListView, Button } from "std-widgets.slint";
 
-
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
 export struct Server {
     name: string,
     url: string,

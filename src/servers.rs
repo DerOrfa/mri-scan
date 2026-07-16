@@ -1,8 +1,9 @@
-use std::rc::Rc;
+use crate::{servers, Config, MainWindow, Server, ServerSetup};
 use async_compat::Compat;
 use slint::{ComponentHandle, Model, VecModel};
+use std::cell::Ref;
+use std::rc::Rc;
 use tokio::task::JoinSet;
-use crate::{servers, MainWindow, Server, ServerSetup};
 
 async fn check_servers(model: Rc<VecModel<Server>>) {
 	let mut set = JoinSet::new();
@@ -13,7 +14,7 @@ async fn check_servers(model: Rc<VecModel<Server>>) {
 	}
 	for r in set.join_all().await{
 		match r {
-			Ok((r,index)) => {
+			Ok((_,index)) => {
 				let mut data = model.row_data(index).unwrap();
 				data.online=true;
 				model.set_row_data(index,data);
@@ -23,14 +24,11 @@ async fn check_servers(model: Rc<VecModel<Server>>) {
 	}
 }
 
-pub fn setup(main_window: &MainWindow) -> Result<(), slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<(), slint::PlatformError> {
 	let server_setup = Rc::new(ServerSetup::new()?);
 	let srv= server_setup.clone();
 
-	let server_list = Rc::new(slint::VecModel::from_iter([
-		Server {id:1, name: "google".into(), url:"https://www.google.de".into(), online:false },
-		Server {id:2, name: "heise".into(), url:"https://www.heise.de".into(), online:false },
-	]));
+	let server_list = conf.servers.0.clone();
 
 	let mdl = server_list.clone();
 	server_setup.on_confirm(move|| {
@@ -57,5 +55,6 @@ pub fn setup(main_window: &MainWindow) -> Result<(), slint::PlatformError> {
 		}
 		server_setup.show().unwrap()
 	});
+	
 	Ok(())
 }
