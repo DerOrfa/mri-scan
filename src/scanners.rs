@@ -10,12 +10,14 @@ use std::cell::Ref;
 use std::net::SocketAddr;
 use std::rc::Rc;
 use std::str::FromStr;
+use dimse::association::SendPayload;
 use tokio::task::JoinSet;
 
 async fn echo(addr:FullAeAddr<SocketAddr>) -> dimse::error::Result<bool>
 {
 	let mut client = Client::new(addr.into(), Option::<&str>::None, []).await?;
-	client.new_request(RequestCode::C_ECHO,STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND,[])?;
+	let r = client.new_request(RequestCode::C_ECHO,STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND,[])?;
+	client.send_request(r).await?;
 	match client.receive_response(RequestCode::C_ECHO).await?.status
 	{
 		Ok(StatusOk::Success(_)) => Ok(true),
@@ -28,20 +30,27 @@ async fn echo(addr:FullAeAddr<SocketAddr>) -> dimse::error::Result<bool>
 			Err(e.into())
 		}
 	}
-
 }
 
 async fn check_scanners(model: Rc<VecModel<Scanner>>) {
 	let mut set = JoinSet::new();
 	for (scn,index) in model.iter().zip(0..){
 		set.spawn(async move {
-			let addr= FullAeAddr::new(scn.aet,SocketAddr::from_str(scn.address.as_str()).unwrap());
-			(echo(addr).await,index)
+			(
+				match SocketAddr::from_str(scn.address.as_str())
+				{
+					Ok(addr) => echo(FullAeAddr::new(scn.aet,addr)).await.map_err(|e| e.to_string()),
+					Err(e) => Err(e.to_string()),
+				}
+			,index)
 		});
 	}
 	for (r,index) in set.join_all().await{
 		let mut data = model.row_data(index).unwrap();
-		data.online = if let Ok(online) = r {online} else { false };
+		data.online = r.unwrap_or_else(|e| {
+			println!("{e}");
+			false
+		});
 		model.set_row_data(index,data);
 	}
 }

@@ -44,11 +44,18 @@ export component ServerSetup inherits Dialog {
 export component ServerList inherits VerticalLayout {
     in-out property <[Server]> servers;
     callback change_server(int);
+    in property <string> title;
 	VerticalBox {
+		Text {
+			text: title;
+			horizontal-alignment:center;
+		}
 		Rectangle {
+			background: Palette.alternate-background;
 			border-color: Palette.border;
-			border-width: 2px;
+			border-width: 1px;
 			ListView {
+				preferred-width: 150px;
 				for svr in servers : VerticalBox {
 					Button {
 						text: svr.name + (svr.online ? " online":" offline");

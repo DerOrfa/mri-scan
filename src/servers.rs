@@ -9,18 +9,13 @@ async fn check_servers(model: Rc<VecModel<Server>>) {
 	let mut set = JoinSet::new();
 	for (svr,index) in model.iter().zip(0..){
 		set.spawn(async move {
-			reqwest::get(svr.url.to_string()).await.map(|r|(r,index))
+			(reqwest::get(svr.url.to_string()).await,index)
 		});
 	}
-	for r in set.join_all().await{
-		match r {
-			Ok((_,index)) => {
-				let mut data = model.row_data(index).unwrap();
-				data.online=true;
-				model.set_row_data(index,data);
-			}
-			Err(e) => {eprintln!("request error {}", e);}
-		}
+	for (r,index) in set.join_all().await{
+		let mut data = model.row_data(index).unwrap();
+		data.online = r.map_or_else(|e|{println!("{e}");false},|_|true);
+		model.set_row_data(index,data);
 	}
 }
 

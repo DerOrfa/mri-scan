@@ -1,28 +1,36 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: MIT
 
-import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox } from "std-widgets.slint";
+import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox, HorizontalBox } from "std-widgets.slint";
 import { Server, ServerList } from "servers.slint";
 export { Server, ServerSetup } from "servers.slint";
 import { Scanner, ScannerList } from "scanners.slint";
+import { Study, StudyList } from "study_list.slint";
 export { Scanner, ScannerSetup } from "scanners.slint";
 
 export component MainWindow inherits Window {
-    min-width: 300px;
-    min-height: 300px;
+    min-width: 500px;
+    min-height: 400px;
     in-out property <[Server]> servers;
     in-out property <[Scanner]> scanners;
+    in-out property <[Study]> studies;
     callback change_server(int);
     callback change_scanner(int);
-    VerticalLayout {
-		ScannerList {
-			scanners: scanners;
-			change_scanner(i) => change_scanner(i);
+    HorizontalBox {
+		VerticalBox {
+			ScannerList {
+				title: "Scanners";
+				scanners: scanners;
+				change_scanner(i) => change_scanner(i);
+			}
+			ServerList {
+				title: "Servers";
+				servers: servers;
+				change_server(i) => change_server(i);
+			}
 		}
-		ServerList {
-			servers: servers;
-			change_server(i) => change_server(i);
+		StudyList {
+			studies: studies;
 		}
-    }
-
+	}
 }

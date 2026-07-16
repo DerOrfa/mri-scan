@@ -1,0 +1,27 @@
+import { Palette, ListView, VerticalBox, Button } from "std-widgets.slint";
+
+export struct Study {
+    name: string,
+}
+
+export component StudyList inherits VerticalBox
+{
+	in-out property <[Study]> studies;
+	horizontal-stretch:1;
+	Text {
+		text: "Studies";
+		horizontal-alignment:center;
+	}
+	Rectangle {
+		background: Palette.alternate-background;
+		border-color: Palette.border;
+		border-width: 1px;
+		ListView {
+			for std in studies : VerticalBox {
+				Button {
+					text: std.name;
+				}
+			}
+		}
+	}
+}

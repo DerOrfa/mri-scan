@@ -52,11 +52,18 @@ export component ScannerSetup inherits Dialog {
 export component ScannerList inherits VerticalLayout {
     in-out property <[Scanner]> scanners;
     callback change_scanner(int);
+    in property <string> title;
 	VerticalBox {
+		Text {
+			text: title;
+			horizontal-alignment:center;
+		}
 		Rectangle {
-			border-color: Palette.border;
-			border-width: 2px;
+			background: Palette.alternate-background;
+		    border-color: Palette.border;
+			border-width: 1px;
 			ListView {
+			    preferred-width: 150px;
 				for svr in scanners : VerticalBox {
 					Button {
 						text: svr.name + (svr.online ? " online":" offline");
