@@ -9,8 +9,6 @@ import { Study, StudyList } from "study_list.slint";
 export { Scanner, ScannerSetup } from "scanners.slint";
 
 export component MainWindow inherits Window {
-    min-width: 500px;
-    min-height: 400px;
     in-out property <[Server]> servers;
     in-out property <[Scanner]> scanners;
     in property <[[StandardListViewItem]]> studies;

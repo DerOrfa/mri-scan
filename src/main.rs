@@ -10,7 +10,7 @@ use std::ops::Deref;
 use std::rc::Rc;
 use appconfig::AppConfigManager;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use slint::{Model, VecModel};
+use slint::{LogicalSize, Model, VecModel};
 
 slint::include_modules!();
 
@@ -21,7 +21,8 @@ struct ModelList<T>(Rc<VecModel<T>>);
 pub struct Config {
 	servers: ModelList<Server>,
 	scanner: ModelList<Scanner>,
-	selected_scanner:i32
+	selected_scanner:i32,
+	window_size: (f32,f32)
 }
 
 impl<'de,T> Deserialize<'de> for ModelList<T> where T:Deserialize<'de> {
@@ -39,7 +40,9 @@ impl<T> Serialize for ModelList<T> where T: Serialize + Clone + 'static {
 
 fn main() -> Result<(), slint::PlatformError> {
 	let main_window = MainWindow::new()?;
-	let config = Rc::from(RefCell::from(Config::default()));
+	let config = Rc::from(RefCell::from(
+		Config{window_size:(500.,400.),..Default::default()}
+	));
 
 	let manager = AppConfigManager::new(
 		config.clone(),
@@ -54,7 +57,13 @@ fn main() -> Result<(), slint::PlatformError> {
 	let scanners= scanners::setup(&main_window, config.borrow())?;
 	let studies = study_list::setup(&main_window, config.borrow(), scanners.clone())?;
 
+	let size = config.borrow_mut().window_size;
+	main_window.window().set_size(LogicalSize{ width: size.0, height: size.1 });
 	main_window.run()?;
+	let scale = main_window.window().scale_factor();
+	let size = main_window.window().size().to_logical(scale);
+	config.borrow_mut().window_size = (size.width,size.height);
+
 	if let Err(e) = manager.save(){
 		println!("Failed to save config {}", e);
 	}
