@@ -24,7 +24,7 @@ pub struct Study{
 	on_scanner:u32,
 }
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecModel<SharedString>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
 	let studies= Rc::new(VecModel::<Study>::default());
 	let mapped_studies = Rc::new(MapModel::new(studies.clone(),|s|{
 		let timestamp_str = s.timestamp.map(|ts|ts.format("%H:%M:%S %Y-%m-%d").to_shared_string())
@@ -35,6 +35,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecMo
 			StandardListViewItem::from(s.on_scanner.to_shared_string()),
 		])).into()
 	}));
+	let scanner_names = Rc::new(MapModel::new(scanners,|s|s.name));
 	main_window.set_scanner_list(scanner_names.into());
 	main_window.set_selected_scanner(conf.selected_scanner);
 	main_window.set_studies(mapped_studies.into());

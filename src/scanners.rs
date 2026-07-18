@@ -88,23 +88,17 @@ impl ScannerManager
 }
 
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<SharedString>>, slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Scanner>>, slint::PlatformError> {
 	let scanner_setup = Rc::new(ScannerSetup::new()?);
 	let scanner_list = conf.scanner.0.clone();
-	let scanner_names = Rc::new(
-		VecModel::from_iter(conf.scanner.0.iter().map(|s|s.name))
-	);
 
 	let mdl = scanner_list.clone();
 	let stp= scanner_setup.clone();
-	let sc_names = scanner_names.clone();
 	scanner_setup.on_confirm(move|| {
 		let scanner = stp.get_scanner();
 		if let Some(pos) = mdl.iter().position(|s| s.id == scanner.id) {
-			sc_names.set_row_data(pos,scanner.name.clone());
 			mdl.set_row_data(pos, scanner);
 		} else {
-			sc_names.push(scanner.name.clone());
 			mdl.push(scanner);
 		}
 		slint::spawn_local(Compat::new(ScannerManager::check_scanners(mdl.clone()))).unwrap();
@@ -116,13 +110,14 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 	main_window.set_scanners(scanner_list.clone().into());
 	slint::spawn_local(Compat::new(ScannerManager::check_scanners(scanner_list.clone()))).unwrap();
 
+	let mdl = scanner_list.clone();
 	main_window.on_change_scanner(move|id| {
-		if let Some(server) = scanner_list.iter().find(|s| s.id == id) {
+		if let Some(server) = mdl.iter().find(|s| s.id == id) {
 			scanner_setup.set_scanner(server);
 		} else {
 			scanner_setup.set_scanner(Scanner::default());
 		}
 		scanner_setup.show().unwrap()
 	});
-	Ok(scanner_names)
+	Ok(scanner_list)
 }

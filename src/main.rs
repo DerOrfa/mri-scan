@@ -51,8 +51,8 @@ fn main() -> Result<(), slint::PlatformError> {
 	}
 
 	let servers= servers::setup(&main_window, config.borrow())?;
-	let scanner_names= scanners::setup(&main_window, config.borrow())?;
-	let studies = study_list::setup(&main_window, config.borrow(), scanner_names.clone())?;
+	let scanners= scanners::setup(&main_window, config.borrow())?;
+	let studies = study_list::setup(&main_window, config.borrow(), scanners.clone())?;
 
 	main_window.run()?;
 	if let Err(e) = manager.save(){
