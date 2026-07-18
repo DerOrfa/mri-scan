@@ -1,27 +1,43 @@
-use crate::{Config, MainWindow, Scanner, Study};
+use crate::scanners::ScannerManager;
+use crate::{Config, MainWindow, Scanner};
 use async_compat::Compat;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use dicom::core::{PrimitiveValue, VR};
 use dicom::dictionary_std::tags;
-use dicom::dump::dump_object;
 use dicom::object::mem::InMemElement;
 use dicom::object::InMemDicomObject;
+use dimse::client::ClientAssociation;
 use dimse::{RetrieveLevel, Taker};
 use futures::StreamExt;
-use slint::{spawn_local, ComponentHandle, Model, SharedString, ToSharedString, VecModel};
+use slint::{spawn_local, ComponentHandle, MapModel, Model, SharedString, StandardListViewItem, ToSharedString, VecModel};
 use std::cell::Ref;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
-use dimse::client::ClientAssociation;
 use tokio::sync::Mutex;
-use crate::scanners::{ScannerManager};
+
+#[derive(Debug,Clone)]
+pub struct Study{
+	name: SharedString,
+	id:String,
+	timestamp: Option<NaiveDateTime>,
+	on_scanner:u32,
+}
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecModel<SharedString>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
 	let studies= Rc::new(VecModel::<Study>::default());
+	let mapped_studies = Rc::new(MapModel::new(studies.clone(),|s|{
+		let timestamp_str = s.timestamp.map(|ts|ts.format("%H:%M:%S %Y-%m-%d").to_shared_string())
+			.unwrap_or_else(|| "<--unknown-->".to_shared_string());
+		Rc::new(VecModel::from_iter([
+			StandardListViewItem::from(s.name.clone()),
+			StandardListViewItem::from(timestamp_str),
+			StandardListViewItem::from(s.on_scanner.to_shared_string()),
+		])).into()
+	}));
 	main_window.set_scanner_list(scanner_names.into());
 	main_window.set_selected_scanner(conf.selected_scanner);
-	main_window.set_studies(studies.clone().into());
+	main_window.set_studies(mapped_studies.into());
 
 	let main_window_clone = main_window.clone_strong();
 	let studies_clone = studies.clone();
@@ -29,7 +45,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecMo
 		let index = main_window_clone.get_selected_scanner();
 		if let Some(scanner) = main_window_clone.get_scanners().row_data(index as usize){
 			let update = update_studies(studies_clone.clone(), scanner);
-			slint::spawn_local(Compat::new(update)).unwrap();
+			spawn_local(Compat::new(update)).unwrap();
 		} else { println!("Invalid scanner at {index}") }
 	});
 	main_window.invoke_study_update();
@@ -51,22 +67,20 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 			u32::from_str(&d[4..6]).expect("Date should be a valid u32"),
 		));
 	let name = String::take_opt(&mut obj, tags::PATIENT_NAME)?.unwrap_or(String::from("<--unknown-->")).to_shared_string();
-	let id = String::take(&mut obj, tags::STUDY_INSTANCE_UID)?.to_shared_string();
+	let id = String::take(&mut obj, tags::STUDY_INSTANCE_UID)?;
 	let timestamp = match (date, time) {
 		(Some(d), Some(t)) => Some(NaiveDateTime::new(d, t)),
 		(Some(d), None) => Some(d.into()),
 		_ => None
 	};
-	let timestamp_str = timestamp.map(|ts|ts.format("%H:%M:%S %Y-%m-%d").to_shared_string())
-		.unwrap_or_else(|| "<--unknown-->".to_shared_string());
 	let row = if let Some(ts) = timestamp { // if we have a timestamp
 		studies.iter().position(|s|{ // find the first existing study that is older
-			if let Ok(other_ts) = NaiveDateTime::parse_from_str(s.timestamp.as_str(), "%H:%M:%S %Y-%m-%d")
+			if let Some(other_ts) = s.timestamp
 			{ts < other_ts} else {false}
 		})
 	} else { None };
 	let row = row.unwrap_or(studies.row_count());
-	let study = Study {id,name, on_scanner: 0, timestamp:timestamp_str};
+	let study = Study {id,name, timestamp, on_scanner:0 };
 	if row < studies.row_count() {
 		println!("Inserting study {} at {row}", study.name);
 		studies.set_row_data(row,study);

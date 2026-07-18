@@ -13,7 +13,7 @@ export component MainWindow inherits Window {
     min-height: 400px;
     in-out property <[Server]> servers;
     in-out property <[Scanner]> scanners;
-    in property <[Study]> studies;
+    in property <[[StandardListViewItem]]> studies;
     in-out property <[string]> scanner_list;
 	in-out property <int> selected_scanner;
 	callback study_update();

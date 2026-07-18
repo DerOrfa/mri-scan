@@ -1,4 +1,4 @@
-import { Palette, ListView, VerticalBox, Button, HorizontalBox, ComboBox } from "std-widgets.slint";
+import { Palette, ListView, VerticalBox, Button, HorizontalBox, ComboBox, StandardTableView } from "std-widgets.slint";
 
 export struct Study {
     name:string,
@@ -9,24 +9,20 @@ export struct Study {
 
 export component StudyList inherits VerticalBox
 {
-	in property <[Study]> studies;
+	in property <[[StandardListViewItem]]> studies;
 	in-out property <[string]> scanners;
 	in-out property <int> selected;
 	callback update();
 	horizontal-stretch:1;
 	Text {text: "Studies";}
-	Rectangle {
-		background: Palette.alternate-background;
-		border-color: Palette.border;
-		border-width: 1px;
-		ListView {
-			for std in studies : HorizontalBox {
-				Text {text: std.name;}
-				Text {text: std.timestamp;}
-				Text {text: std.on_scanner;}
-			}
-		}
-	}
+    StandardTableView {
+        columns: [
+            { title: "Name" },
+            { title: "Time/Date" },
+            { title: "Images on the scanner" }
+        ];
+        rows: studies;
+    }
 	HorizontalBox {
 		Text {text: "Scanner:";
 		    vertical-alignment: TextVerticalAlignment.center;
