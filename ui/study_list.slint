@@ -3,6 +3,7 @@ import { Palette, ListView, VerticalBox, Button, HorizontalBox, ComboBox } from 
 export struct Study {
     name:string,
     timestamp:string,
+    on_scanner:int,
     id:string,
 }
 
@@ -20,10 +21,9 @@ export component StudyList inherits VerticalBox
 		border-width: 1px;
 		ListView {
 			for std in studies : HorizontalBox {
-				Text {
-					text: std.name;
-				}
+				Text {text: std.name;}
 				Text {text: std.timestamp;}
+				Text {text: std.on_scanner;}
 			}
 		}
 	}

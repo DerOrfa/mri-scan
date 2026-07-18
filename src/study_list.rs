@@ -8,10 +8,13 @@ use dicom::object::mem::InMemElement;
 use dicom::object::InMemDicomObject;
 use dimse::{RetrieveLevel, Taker};
 use futures::StreamExt;
-use slint::{ComponentHandle, Model, SharedString, ToSharedString, VecModel};
+use slint::{spawn_local, ComponentHandle, Model, SharedString, ToSharedString, VecModel};
 use std::cell::Ref;
 use std::rc::Rc;
 use std::str::FromStr;
+use std::sync::Arc;
+use dimse::client::ClientAssociation;
+use tokio::sync::Mutex;
 use crate::scanners::{ScannerManager};
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecModel<SharedString>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
@@ -33,7 +36,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecMo
 	Ok(studies)
 }
 
-fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::error::Result<()>
+fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::error::Result<usize>
 {
 	let date = String::take_opt(&mut obj, tags::STUDY_DATE)?
 		.and_then(|d| NaiveDate::from_ymd_opt(
@@ -63,14 +66,15 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 		})
 	} else { None };
 	let row = row.unwrap_or(studies.row_count());
+	let study = Study {id,name, on_scanner: 0, timestamp:timestamp_str};
 	if row < studies.row_count() {
-		println!("Inserting study {name} at {row}");
-		studies.set_row_data(row,Study {id,name,timestamp:timestamp_str});
+		println!("Inserting study {} at {row}", study.name);
+		studies.set_row_data(row,study);
 	} else {
-		println!("Adding study {name} to list");
-		studies.push(Study {id,name,timestamp:timestamp_str});
+		println!("Adding study {} to list",study.name);
+		studies.push(study);
 	}
-	Ok(())
+	Ok(row)
 }
 
 pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
@@ -83,14 +87,14 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
 			return;
 		}
 	};
-	let mut client = client.lock().await;
+	let mut client_lock = client.lock().await;
 	let ident = [
 		InMemElement::new(tags::PATIENT_NAME, VR::PN, PrimitiveValue::Empty),
 		InMemElement::new(tags::STUDY_INSTANCE_UID, VR::UI, PrimitiveValue::Empty),
 		InMemElement::new(tags::STUDY_DATE, VR::DA, PrimitiveValue::Empty),
 		InMemElement::new(tags::STUDY_TIME, VR::TM, PrimitiveValue::Empty),
 	];
-	let mut pending = match client.find(RetrieveLevel::STUDY, ident).await
+	let mut pending = match client_lock.find(RetrieveLevel::STUDY, ident).await
 	{
 		Ok(found) => found,
 		Err(e) => {println!("Error looking up studies on scanner {}:{e}", scanner.name); return;}
@@ -99,9 +103,39 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
 	while let Some(p) = pending.next().await{
 		if let Ok(p)=p
 		{
-			dump_object(&p).unwrap();
-			sorted_insert(p,&studies)
-				.map_err(|e| println!("Error inserting into studies: {e}")).ok();
+			match sorted_insert(p,&studies)
+			{
+				Ok(row) => {
+					let client_clone=client.clone();
+					let studies_clone=studies.clone();
+					spawn_local(Compat::new(async move {
+						check_instances(client_clone, studies_clone, row).await
+					})).unwrap();
+				}
+				Err(e) => println!("Error inserting into studies: {e}"),
+			}
 		} else { println!("e") }
 	}
+}
+
+async fn check_instances(client:Arc<Mutex<ClientAssociation>>,studies:Rc<VecModel<Study>>,index:usize) -> dimse::error::Result<()>
+{
+	println!("Checking series on index {}", index);
+	let mut client = client.lock().await;
+	let mut study = studies.row_data(index).unwrap();
+	let mut sc_instances =client.find(RetrieveLevel::IMAGE, [
+		InMemElement::new(tags::STUDY_INSTANCE_UID, VR::UI, study.id.as_str()),
+		InMemElement::new(tags::SOP_INSTANCE_UID, VR::UI, PrimitiveValue::Empty),
+	]).await?;
+	while let Some(o) = sc_instances.next().await{
+		match o {
+			Ok(o) => {
+				study.on_scanner += 1;
+				studies.set_row_data(index,study.clone());
+			}
+			Err(e) => {println!("{e}")}
+		}
+	}
+	println!("done");
+	Ok(())
 }

@@ -1,4 +1,4 @@
-use crate::{servers, Config, MainWindow, Server, ServerSetup};
+use crate::{Config, MainWindow, Server, ServerSetup};
 use async_compat::Compat;
 use slint::{ComponentHandle, Model, VecModel};
 use std::cell::Ref;
@@ -33,14 +33,14 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 		} else {
 			mdl.push(server);
 		}
-		slint::spawn_local(Compat::new(servers::check_servers(mdl.clone()))).unwrap();
+		slint::spawn_local(Compat::new(check_servers(mdl.clone()))).unwrap();
 		srv.hide().unwrap()
 	});
 	let srv= server_setup.clone();
 	server_setup.on_canceled(move || srv.hide().unwrap());
 
 	main_window.set_servers(server_list.clone().into());
-	slint::spawn_local(Compat::new(servers::check_servers(server_list.clone()))).unwrap();
+	slint::spawn_local(Compat::new(check_servers(server_list.clone()))).unwrap();
 
 	let mdl = server_list.clone();
 	main_window.on_change_server(move|id| {
