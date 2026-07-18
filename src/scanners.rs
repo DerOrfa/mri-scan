@@ -2,69 +2,94 @@ use crate::{Config, MainWindow, Scanner, ScannerSetup};
 use async_compat::Compat;
 use dicom::dictionary_std::uids::STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND;
 use dicom::ul::FullAeAddr;
+use dimse::association::SendPayload;
 use dimse::client::{Client as Client, ClientAssociation};
 use dimse::definitions::RequestCode;
 use dimse::status::StatusOk;
 use slint::{ComponentHandle, Model, SharedString, VecModel};
 use std::cell::Ref;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::rc::Rc;
 use std::str::FromStr;
-use dimse::association::SendPayload;
+use std::sync::{Arc, LazyLock};
+use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinSet;
 
-pub async fn connect(scn: &Scanner) -> Result<ClientAssociation, String>
+static CONNECTIONS:LazyLock<ScannerManager> = LazyLock::new(||ScannerManager::default());
+
+#[derive(Default)]
+pub struct ScannerManager
 {
-	println!("Connecting to scanner {}", scn.name);
-	match SocketAddr::from_str(scn.address.as_str())
-		.map(|addr|FullAeAddr::new(&scn.aet,addr))
-	{
-		Ok(addr) =>
-			Client::new(addr.into(), Option::<&str>::None, []).await
-				.map_err(|e| e.to_string()),
-		Err(e) => Err(e.to_string()),
-	}
+	connections: Arc<RwLock<HashMap<SharedString,Arc<Mutex<ClientAssociation>>>>>,
 }
-async fn echo(scanner: &Scanner) -> Result<bool,String>
+
+impl ScannerManager
 {
-	let mut client = connect(scanner).await?;
-	let r = client.new_request(RequestCode::C_ECHO,STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND,[])
-		.map_err(|e| e.to_string())?;
-	client.send_request(r).await.map_err(|e| e.to_string())?;
-	match client.receive_response(RequestCode::C_ECHO).await.map_err(|e|e.to_string())?.status
+	pub async fn get(scn:&Scanner) -> Result<Arc<Mutex<ClientAssociation>>,String> {
+		let client = CONNECTIONS.connections.read().await.get(&scn.address).cloned();
+		if let Some(client)= client {
+			Ok(client)
+		} else {
+			Self::connect(scn).await
+		}
+	}
+	async fn connect(scn: &Scanner) -> Result<Arc<Mutex<ClientAssociation>>, String>
 	{
-		Ok(StatusOk::Success(_)) => Ok(true),
-		Ok(r) => {
-			println!("Unexpected reply from {} to C-ECHO: {r}",client.peer_address());
-			Ok(false)
-		},
-		Err(e) => {
-			println!("Error reply from {} to C-ECHO: {e}",client.peer_address());
-			Err(e.to_string())
+		println!("Connecting to scanner {}", scn.name);
+		let client = match SocketAddr::from_str(scn.address.as_str())
+			.map(|addr|FullAeAddr::new(&scn.aet,addr))
+		{
+			Ok(addr) =>
+				Client::new(addr.into(), Option::<&str>::None, []).await
+					.map_err(|e| e.to_string()),
+			Err(e) => Err(e.to_string()),
+		}?;
+		let client = Arc::new(Mutex::new(client));
+		CONNECTIONS.connections.write().await.insert(scn.address.clone(), client.clone());
+		Ok(client)
+	}
+	async fn echo(scn: &Scanner) -> Result<bool,String>
+	{
+		let client = Self::get(scn).await?;
+		let mut client = client.lock().await;
+		let r = client.new_request(RequestCode::C_ECHO,STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND,[])
+			.map_err(|e| e.to_string())?;
+		client.send_request(r).await.map_err(|e| e.to_string())?;
+		match client.receive_response(RequestCode::C_ECHO).await.map_err(|e|e.to_string())?.status
+		{
+			Ok(StatusOk::Success(_)) => Ok(true),
+			Ok(r) => {
+				println!("Unexpected reply from {} to C-ECHO: {r}",client.peer_address());
+				Ok(false)
+			},
+			Err(e) => {
+				println!("Error reply from {} to C-ECHO: {e}",client.peer_address());
+				Err(e.to_string())
+			}
+		}
+	}
+	async fn check_scanners(scanners: Rc<VecModel<Scanner>>) {
+		let mut set = JoinSet::new();
+		for (scn,index) in scanners.iter().zip(0..){
+			set.spawn(async move {
+				(Self::echo(&scn).await,index)
+			});
+		}
+		for (r,index) in set.join_all().await{
+			let mut data = scanners.row_data(index).unwrap();
+			data.online = r.unwrap_or_else(|e| {
+				println!("{e}");
+				false
+			});
+			scanners.set_row_data(index,data);
 		}
 	}
 }
 
-async fn check_scanners(model: Rc<VecModel<Scanner>>) {
-	let mut set = JoinSet::new();
-	for (scn,index) in model.iter().zip(0..){
-		set.spawn(async move {
-			(echo(&scn).await,index)
-		});
-	}
-	for (r,index) in set.join_all().await{
-		let mut data = model.row_data(index).unwrap();
-		data.online = r.unwrap_or_else(|e| {
-			println!("{e}");
-			false
-		});
-		model.set_row_data(index,data);
-	}
-}
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<SharedString>>, slint::PlatformError> {
 	let scanner_setup = Rc::new(ScannerSetup::new()?);
-
 	let scanner_list = conf.scanner.0.clone();
 	let scanner_names = Rc::new(
 		VecModel::from_iter(conf.scanner.0.iter().map(|s|s.name))
@@ -82,14 +107,14 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 			sc_names.push(scanner.name.clone());
 			mdl.push(scanner);
 		}
-		slint::spawn_local(Compat::new(check_scanners(mdl.clone()))).unwrap();
+		slint::spawn_local(Compat::new(ScannerManager::check_scanners(mdl.clone()))).unwrap();
 		stp.hide().unwrap()
 	});
 	let stp= scanner_setup.clone();
 	scanner_setup.on_canceled(move || stp.hide().unwrap());
 
 	main_window.set_scanners(scanner_list.clone().into());
-	slint::spawn_local(Compat::new(check_scanners(scanner_list.clone()))).unwrap();
+	slint::spawn_local(Compat::new(ScannerManager::check_scanners(scanner_list.clone()))).unwrap();
 
 	main_window.on_change_scanner(move|id| {
 		if let Some(server) = scanner_list.iter().find(|s| s.id == id) {

@@ -1,4 +1,3 @@
-use crate::scanners::connect;
 use crate::{Config, MainWindow, Scanner, Study};
 use async_compat::Compat;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
@@ -13,6 +12,7 @@ use slint::{ComponentHandle, Model, SharedString, ToSharedString, VecModel};
 use std::cell::Ref;
 use std::rc::Rc;
 use std::str::FromStr;
+use crate::scanners::{ScannerManager};
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanner_names:Rc<VecModel<SharedString>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
 	let studies= Rc::new(VecModel::<Study>::default());
@@ -76,13 +76,14 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
 {
 	println!("Updating studies on scanner {}", scanner.name);
-	let mut client = match connect(&scanner).await{
+	let client = match ScannerManager::get(&scanner).await{
 		Ok(client) => client,
 		Err(e) => {
 			println!("Failed to connect to {}:{e}", scanner.name);
 			return;
 		}
 	};
+	let mut client = client.lock().await;
 	let ident = [
 		InMemElement::new(tags::PATIENT_NAME, VR::PN, PrimitiveValue::Empty),
 		InMemElement::new(tags::STUDY_INSTANCE_UID, VR::UI, PrimitiveValue::Empty),
