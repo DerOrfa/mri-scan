@@ -95,10 +95,11 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 	let mdl = scanner_list.clone();
 	let stp= scanner_setup.clone();
 	scanner_setup.on_confirm(move|| {
-		let scanner = stp.get_scanner();
+		let mut scanner = stp.get_scanner();
 		if let Some(pos) = mdl.iter().position(|s| s.id == scanner.id) {
 			mdl.set_row_data(pos, scanner);
 		} else {
+			scanner.id = mdl.row_count() as i32;
 			mdl.push(scanner);
 		}
 		slint::spawn_local(Compat::new(ScannerManager::check_scanners(mdl.clone()))).unwrap();
@@ -115,7 +116,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 		if let Some(server) = mdl.iter().find(|s| s.id == id) {
 			scanner_setup.set_scanner(server);
 		} else {
-			scanner_setup.set_scanner(Scanner::default());
+			scanner_setup.set_scanner(Scanner{id,..Default::default()});
 		}
 		scanner_setup.show().unwrap()
 	});

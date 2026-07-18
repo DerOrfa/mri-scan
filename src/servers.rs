@@ -27,10 +27,11 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 
 	let mdl = server_list.clone();
 	server_setup.on_confirm(move|| {
-		let server = srv.get_server();
+		let mut server = srv.get_server();
 		if let Some(pos) = mdl.iter().position(|s| s.id == server.id) {
 			mdl.set_row_data(pos, server);
 		} else {
+			server.id = mdl.row_count() as i32;
 			mdl.push(server);
 		}
 		slint::spawn_local(Compat::new(check_servers(mdl.clone()))).unwrap();
@@ -47,7 +48,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 		if let Some(server) = mdl.iter().find(|s| s.id == id) {
 			server_setup.set_server(server);
 		} else {
-			server_setup.set_server(Server::default());
+			server_setup.set_server(Server{id,..Default::default()});
 		}
 		server_setup.show().unwrap()
 	});
