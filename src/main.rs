@@ -3,6 +3,7 @@
 
 pub mod scanners;
 mod servers;
+mod study_list;
 
 use std::cell::RefCell;
 use std::ops::Deref;
@@ -20,6 +21,7 @@ struct ModelList<T>(Rc<VecModel<T>>);
 pub struct Config {
 	servers: ModelList<Server>,
 	scanner: ModelList<Scanner>,
+	selected_scanner:i32
 }
 
 impl<'de,T> Deserialize<'de> for ModelList<T> where T:Deserialize<'de> {
@@ -41,15 +43,16 @@ fn main() -> Result<(), slint::PlatformError> {
 
 	let manager = AppConfigManager::new(
 		config.clone(),
-		std::env!("CARGO_CRATE_NAME"), // CRATE_BIN_NAME etc..,
+		env!("CARGO_CRATE_NAME"), // CRATE_BIN_NAME etc..,
 		"cbs.mpg.de",
 	);
 	if let Err(e) = manager.load(){
 		println!("Failed to load config {}", e);
 	}
 
-	servers::setup(&main_window, config.borrow())?;
-	scanners::setup(&main_window, config.borrow())?;
+	let servers= servers::setup(&main_window, config.borrow())?;
+	let scanner_names= scanners::setup(&main_window, config.borrow())?;
+	let studies = study_list::setup(&main_window, config.borrow(), scanner_names.clone())?;
 
 	main_window.run()?;
 	if let Err(e) = manager.save(){

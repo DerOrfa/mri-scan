@@ -1,27 +1,41 @@
-import { Palette, ListView, VerticalBox, Button } from "std-widgets.slint";
+import { Palette, ListView, VerticalBox, Button, HorizontalBox, ComboBox } from "std-widgets.slint";
 
 export struct Study {
-    name: string,
+    name:string,
+    timestamp:string,
+    id:string,
 }
 
 export component StudyList inherits VerticalBox
 {
-	in-out property <[Study]> studies;
+	in property <[Study]> studies;
+	in-out property <[string]> scanners;
+	in-out property <int> selected;
+	callback update();
 	horizontal-stretch:1;
-	Text {
-		text: "Studies";
-		horizontal-alignment:center;
-	}
+	Text {text: "Studies";}
 	Rectangle {
 		background: Palette.alternate-background;
 		border-color: Palette.border;
 		border-width: 1px;
 		ListView {
-			for std in studies : VerticalBox {
-				Button {
+			for std in studies : HorizontalBox {
+				Text {
 					text: std.name;
 				}
+				Text {text: std.timestamp;}
 			}
+		}
+	}
+	HorizontalBox {
+		Text {text: "Scanner:";
+		    vertical-alignment: TextVerticalAlignment.center;
+		    horizontal-alignment: left;
+		}
+		ComboBox {
+			model: scanners;
+			current-index <=> selected;
+			selected(value) => update();
 		}
 	}
 }

@@ -13,7 +13,10 @@ export component MainWindow inherits Window {
     min-height: 400px;
     in-out property <[Server]> servers;
     in-out property <[Scanner]> scanners;
-    in-out property <[Study]> studies;
+    in property <[Study]> studies;
+    in-out property <[string]> scanner_list;
+	in-out property <int> selected_scanner;
+	callback study_update();
     callback change_server(int);
     callback change_scanner(int);
     HorizontalBox {
@@ -30,7 +33,10 @@ export component MainWindow inherits Window {
 			}
 		}
 		StudyList {
-			studies: studies;
+        	scanners:scanner_list;
+        	studies: studies;
+        	selected <=> selected_scanner;
+        	update() => {study_update()}
 		}
 	}
 }

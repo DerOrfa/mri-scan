@@ -12,6 +12,8 @@ dimse = {git = "https://github.com/DerOrfa/dimse.git"}
 dicom = "0.10.0"
 appconfig = "0.2.1"
 serde = { version = "1.0.228", features = ["derive"] }
+futures = "0.3.32"
+chrono = "0.4.45"
 
 [build-dependencies]
 slint-build = "1.17"

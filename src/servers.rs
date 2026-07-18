@@ -19,7 +19,7 @@ async fn check_servers(model: Rc<VecModel<Server>>) {
 	}
 }
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<(), slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Server>>, slint::PlatformError> {
 	let server_setup = Rc::new(ServerSetup::new()?);
 	let srv= server_setup.clone();
 
@@ -42,8 +42,9 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<(), slint::P
 	main_window.set_servers(server_list.clone().into());
 	slint::spawn_local(Compat::new(servers::check_servers(server_list.clone()))).unwrap();
 
+	let mdl = server_list.clone();
 	main_window.on_change_server(move|id| {
-		if let Some(server) = server_list.iter().find(|s| s.id == id) {
+		if let Some(server) = mdl.iter().find(|s| s.id == id) {
 			server_setup.set_server(server);
 		} else {
 			server_setup.set_server(Server::default());
@@ -51,5 +52,5 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<(), slint::P
 		server_setup.show().unwrap()
 	});
 	
-	Ok(())
+	Ok(server_list)
 }
