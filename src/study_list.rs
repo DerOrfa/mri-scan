@@ -86,7 +86,7 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 	let row = if let Some(ts) = timestamp { // if we have a timestamp
 		studies.iter().position(|s|{ // find the first existing study that is older
 			if let Some(other_ts) = s.timestamp
-			{ts < other_ts} else {false}
+			{ts > other_ts} else {false}
 		})
 	} else { None };
 	let row = row.unwrap_or(studies.row_count());
