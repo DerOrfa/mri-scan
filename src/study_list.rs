@@ -26,6 +26,7 @@ pub struct Study{
 	on_scanner:Option<u32>,
 	missing:Option<u32>,
 	orphan:Option<u32>,
+	found_in: Option<SharedString>
 }
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
@@ -39,6 +40,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 			StandardListViewItem::from(s.on_scanner.map(|v| v.to_shared_string()).unwrap_or_default()),
 			StandardListViewItem::from(s.missing.map(|v|v.to_shared_string()).unwrap_or_default()),
 			StandardListViewItem::from(s.orphan.map(|v|v.to_shared_string()).unwrap_or_default()),
+			StandardListViewItem::from(s.found_in.unwrap_or_default()),
 	   ])).into()
 	}));
 	let scanner_names = Rc::new(MapModel::new(scanners,|s|s.name));
@@ -176,6 +178,8 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 	drop(client);
 	if let Some((server,study_id)) = first.unwrap().await?
 	{
+		study.found_in = Some(server.name.clone());
+		studies.set_row_data(index,study.clone());
 		let check = server.check_images(study_id,on_scanner).await;
 		study.missing = Some(check.1);
 		study.orphan = Some(check.2);
