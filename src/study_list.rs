@@ -23,9 +23,9 @@ pub struct Study{
 	name: SharedString,
 	id:String,
 	timestamp: Option<NaiveDateTime>,
-	on_scanner:u32,
-	missing:u32,
-	orphan:u32,
+	on_scanner:Option<u32>,
+	missing:Option<u32>,
+	orphan:Option<u32>,
 }
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
@@ -36,10 +36,10 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 		Rc::new(VecModel::from_iter([
 			StandardListViewItem::from(s.name.clone()),
 			StandardListViewItem::from(timestamp_str),
-			StandardListViewItem::from(s.on_scanner.to_shared_string()),
-			StandardListViewItem::from(s.missing.to_shared_string()),
-			StandardListViewItem::from(s.orphan.to_shared_string()),
-		])).into()
+			StandardListViewItem::from(s.on_scanner.map(|v| v.to_shared_string()).unwrap_or_default()),
+			StandardListViewItem::from(s.missing.map(|v|v.to_shared_string()).unwrap_or_default()),
+			StandardListViewItem::from(s.orphan.map(|v|v.to_shared_string()).unwrap_or_default()),
+	   ])).into()
 	}));
 	let scanner_names = Rc::new(MapModel::new(scanners,|s|s.name));
 	main_window.set_scanner_list(scanner_names.into());
@@ -161,8 +161,7 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 		match o {
 			Ok(o) => {
 				if let Ok(uid) = String::get(&o, tags::SOP_INSTANCE_UID){
-					study.on_scanner += 1;
-					study.missing += 1;
+					*study.on_scanner.get_or_insert_default() += 1;
 					studies.set_row_data(index,study.clone());
 					on_scanner.insert(uid.clone());
 					if first.is_none(){
@@ -177,7 +176,9 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 	drop(client);
 	if let Some((server,study_id)) = first.unwrap().await?
 	{
-		(_,study.missing,study.orphan)=server.check_images(study_id,on_scanner).await;
+		let check = server.check_images(study_id,on_scanner).await;
+		study.missing = Some(check.1);
+		study.orphan = Some(check.2);
 		studies.set_row_data(index,study);
 	}
 	Ok(())

@@ -1,12 +1,5 @@
 import { Palette, ListView, VerticalBox, Button, HorizontalBox, ComboBox, StandardTableView } from "std-widgets.slint";
 
-export struct Study {
-    name:string,
-    timestamp:string,
-    on_scanner:int,
-    id:string,
-}
-
 export component StudyList inherits VerticalBox
 {
 	in property <[[StandardListViewItem]]> studies;
