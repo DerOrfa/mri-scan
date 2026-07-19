@@ -6,6 +6,7 @@ use std::fmt::Display;
 use tokio::task::JoinSet;
 
 #[derive(Deserialize)]
+#[allow(non_snake_case,unused_variables,dead_code)]
 struct OrthancLookupReply
 {
 	ID: String,
@@ -51,7 +52,7 @@ impl Server {
 		let url = format!("/{table}/{uid}");
 		if self.is_rudicom {
 			match self.get_json(url).await{
-				Ok(Some(v)) => {
+				Ok(Some(_)) => {
 					let top = self.get_json(format!("/{table}/{uid}/parents")).await?
 						.and_then(|v| v.as_array().and_then(|v|v.last().cloned()))
 						.expect("no parents")
