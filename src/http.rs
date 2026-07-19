@@ -1,9 +1,25 @@
 use crate::Server;
-use reqwest::Response;
-use std::borrow::Borrow;
+use reqwest::{Body, Response};
+use serde::Deserialize;
 use std::collections::HashSet;
 use std::fmt::Display;
 use tokio::task::JoinSet;
+
+#[derive(Deserialize)]
+struct OrthancLookupReply
+{
+	ID: String,
+	Path:String,
+	Type:String,
+}
+
+fn extract_str(value:&serde_json::Value, path:impl IntoIterator<Item=&'static str>) -> Option<String>
+{
+	let mut path = path.into_iter();
+	if let Some(p) = path.next(){
+		extract_str(value.as_object()?.get(p)?,path)
+	} else { value.as_str().map(str::to_string) }
+}
 
 impl Server {
 	async fn get(&self,path:impl Display) -> reqwest::Result<Response> {
@@ -11,6 +27,12 @@ impl Server {
 			format!("{}/api{path}",self.url)
 		} else { format!("{}{path}",self.url) };
 		reqwest::get(url).await
+	}
+	async fn post(&self,path:impl Display, body:impl Into<Body>) -> reqwest::Result<Response> {
+		let url = if self.is_rudicom{
+			format!("{}/api{path}",self.url)
+		} else { format!("{}{path}",self.url) };
+		reqwest::Client::new().post(url).body(body).send().await
 	}
 	async fn get_opt(&self,path:impl Display) -> reqwest::Result<Option<Response>> {
 		let response = self.get(path).await?;
@@ -25,22 +47,38 @@ impl Server {
 			None => Ok(None)
 		}
 	}
-	async fn lookup(&self,uid:impl Display,table:impl Display) -> reqwest::Result<Option<(serde_json::Value,serde_json::Value)>> {
+	async fn lookup(&self,uid:impl Display,table:impl Display) -> reqwest::Result<Option<(String,String)>> {
 		let url = format!("/{table}/{uid}");
 		if self.is_rudicom {
 			match self.get_json(url).await{
 				Ok(Some(v)) => {
 					let top = self.get_json(format!("/{table}/{uid}/parents")).await?
 						.and_then(|v| v.as_array().and_then(|v|v.last().cloned()))
-						.expect("no parents");
+						.expect("no parents")
+						.as_object().expect("no object")
+						.get("id").and_then(|v|v.as_str()).expect("no id").to_string();
 
-					Ok(Some((v,top)))
+					Ok(Some((uid.to_string(),top)))
 				},
 				Ok(None) => Ok(None),
 				Err(e) => Err(e),
 			}
-		} else { todo!() }
-
+		} else {
+			let r = self.post("/tools/lookup", uid.to_string()).await?;
+			if r.status().is_success(){
+				if let Some(found) = r.json::<Vec<OrthancLookupReply>>().await?.pop()
+				{
+					let top= self.get_json(format!("{}/study",found.Path)).await?.expect("no parents")
+						.as_object().expect("must be object")
+						.get("ID").and_then(|v|v.as_str()).expect("no ID").to_string();
+					Ok(Some((found.ID,top)))
+				} else { Ok(None) }
+			} else if r.status() == 404 {
+				Ok(None)
+			} else {
+				r.error_for_status().map(|_| None)
+			}
+		}
 	}
 
 	/// check if images exist on db
@@ -53,13 +91,15 @@ impl Server {
 			},
 			Ok(Some(v)) if v.is_array() => {
 				let ids:Vec<_>= v.as_array().unwrap().into_iter()
-					.map(|v|v.as_object().unwrap())
-					.map(|o|o.get("id").unwrap())
-					.map(|v|v.as_str().unwrap())
+					.map(|v|
+							 extract_str(v,["id"])
+								.or_else(||extract_str(v,["MainDicomTags","SOPInstanceUID"]))
+								 .expect("no id")
+					)
 					.collect();
 				let (mut images_found, mut images_on_db_only) = (0, 0);
 				for id in ids {
-					if images.remove(id){ // image from the db was in requested image list
+					if images.remove(&id){ // image from the db was in requested image list
 						images_found+=1;
 					} else { images_on_db_only+=1 }
 				}
@@ -82,11 +122,9 @@ pub async fn lookup(uid:impl Display, table:impl Display, servers:Vec<Server>) -
 		});
 	}
 	while let Some((server,r)) = jobs.join_next().await.transpose().unwrap(){
-		if let Ok(Some((_,top))) = r
+		if let Ok(Some((_,top_id))) = r
 		{
-			let top_id = top.as_object().expect("no top object")
-				.get("id").and_then(|v|v.as_str()).expect("no id in object");
-			return Some((server,top_id.to_string()));
+			return Some((server,top_id));
 		}
 	}
 	None

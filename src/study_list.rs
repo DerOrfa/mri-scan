@@ -140,7 +140,7 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner, serv
 				}
 				Err(e) => println!("Error inserting into studies: {e}"),
 			}
-		} else { println!("e") }
+		} else { println!("{}",p.err().unwrap()) }
 	}
 }
 
