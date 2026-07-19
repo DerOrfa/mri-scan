@@ -1,5 +1,5 @@
 use crate::scanners::ScannerManager;
-use crate::{Config, MainWindow, Scanner};
+use crate::{Config, MainWindow, Scanner, Server};
 use async_compat::Compat;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use dicom::core::{PrimitiveValue, VR};
@@ -11,20 +11,24 @@ use dimse::{RetrieveLevel, Taker};
 use futures::StreamExt;
 use slint::{spawn_local, ComponentHandle, MapModel, Model, SharedString, StandardListViewItem, ToSharedString, VecModel};
 use std::cell::Ref;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use crate::http::lookup;
 
-#[derive(Debug,Clone)]
+#[derive(Default, Debug,Clone)]
 pub struct Study{
 	name: SharedString,
 	id:String,
 	timestamp: Option<NaiveDateTime>,
 	on_scanner:u32,
+	missing:u32,
+	orphan:u32,
 }
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
 	let studies= Rc::new(VecModel::<Study>::default());
 	let mapped_studies = Rc::new(MapModel::new(studies.clone(),|s|{
 		let timestamp_str = s.timestamp.map(|ts|ts.format("%H:%M:%S %Y-%m-%d").to_shared_string())
@@ -33,6 +37,8 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 			StandardListViewItem::from(s.name.clone()),
 			StandardListViewItem::from(timestamp_str),
 			StandardListViewItem::from(s.on_scanner.to_shared_string()),
+			StandardListViewItem::from(s.missing.to_shared_string()),
+			StandardListViewItem::from(s.orphan.to_shared_string()),
 		])).into()
 	}));
 	let scanner_names = Rc::new(MapModel::new(scanners,|s|s.name));
@@ -47,7 +53,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 		if scanners.row_count()>0{
 			let index = main_window_clone.get_selected_scanner();
 			if let Some(scanner) = scanners.row_data(index as usize){
-				let update = update_studies(studies_clone.clone(), scanner);
+				let update = update_studies(studies_clone.clone(), scanner, servers.clone());
 				spawn_local(Compat::new(update)).unwrap();
 			} else { println!("Invalid scanner at {index}") }
 		}
@@ -84,7 +90,7 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 		})
 	} else { None };
 	let row = row.unwrap_or(studies.row_count());
-	let study = Study {id,name, timestamp, on_scanner:0 };
+	let study = Study {id,name, timestamp, ..Default::default() };
 	if row < studies.row_count() {
 		println!("Inserting study {} at {row}", study.name);
 		studies.set_row_data(row,study);
@@ -95,7 +101,7 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 	Ok(row)
 }
 
-pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
+pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner, servers:Rc<VecModel<Server>>)
 {
 	println!("Updating studies on scanner {}", scanner.name);
 	studies.clear();
@@ -127,8 +133,9 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
 				Ok(row) => {
 					let client_clone=client.clone();
 					let studies_clone=studies.clone();
+					let servers_clone=servers.clone();
 					spawn_local(Compat::new(async move {
-						check_instances(client_clone, studies_clone, row).await
+						check_instances(client_clone, studies_clone, row, servers_clone).await
 					})).unwrap();
 				}
 				Err(e) => println!("Error inserting into studies: {e}"),
@@ -137,24 +144,41 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner)
 	}
 }
 
-async fn check_instances(client:Arc<Mutex<ClientAssociation>>,studies:Rc<VecModel<Study>>,index:usize) -> dimse::error::Result<()>
+async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecModel<Study>>, index:usize, servers:Rc<VecModel<Server>>) -> dimse::error::Result<()>
 {
 	println!("Checking series on index {}", index);
 	let mut client = client.lock().await;
 	let mut study = studies.row_data(index).unwrap();
+	let peer = client.peer_address().clone();
 	let mut sc_instances =client.find(RetrieveLevel::IMAGE, [
 		InMemElement::new(tags::STUDY_INSTANCE_UID, VR::UI, study.id.as_str()),
 		InMemElement::new(tags::SOP_INSTANCE_UID, VR::UI, PrimitiveValue::Empty),
 	]).await?;
+	let servers = servers.iter().into_iter().collect::<Vec<_>>();
+	let mut first = None;
+	let mut on_scanner = HashSet::new();
 	while let Some(o) = sc_instances.next().await{
 		match o {
 			Ok(o) => {
-				study.on_scanner += 1;
-				studies.set_row_data(index,study.clone());
+				if let Ok(uid) = String::get(&o, tags::SOP_INSTANCE_UID){
+					study.on_scanner += 1;
+					study.missing += 1;
+					studies.set_row_data(index,study.clone());
+					on_scanner.insert(uid.clone());
+					if first.is_none(){
+						first = Some(tokio::spawn(lookup(uid,"instances",servers.clone())));
+					}
+				} else { println!("Invalid instance from {peer}") }
 			}
 			Err(e) => {println!("{e}")}
 		}
 	}
-	println!("done");
+	drop(sc_instances);
+	drop(client);
+	if let Some((server,study_id)) = first.unwrap().await?
+	{
+		(_,study.missing,study.orphan)=server.check_images(study_id,on_scanner).await;
+		studies.set_row_data(index,study);
+	}
 	Ok(())
 }

@@ -4,6 +4,7 @@
 pub mod scanners;
 mod servers;
 mod study_list;
+mod http;
 
 use std::cell::RefCell;
 use std::ops::Deref;
@@ -55,7 +56,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 	let servers= servers::setup(&main_window, config.borrow())?;
 	let scanners= scanners::setup(&main_window, config.borrow())?;
-	let studies = study_list::setup(&main_window, config.borrow(), scanners.clone())?;
+	let studies = study_list::setup(&main_window, config.borrow(), scanners.clone(),servers.clone())?;
 
 	let size = config.borrow_mut().window_size;
 	main_window.window().set_size(LogicalSize{ width: size.0, height: size.1 });
