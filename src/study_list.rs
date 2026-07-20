@@ -55,7 +55,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 	let main_window_clone = main_window.clone_strong();
 	let studies_clone = studies.clone();
 	let blacklist = conf.blacklist.0.clone();
-	main_window.on_study_update(move||{
+	main_window.on_update_studies(move||{
 		let scanners= main_window_clone.get_scanners();
 		if scanners.row_count()>0{
 			let index = main_window_clone.get_selected_scanner();
@@ -65,7 +65,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 			} else { println!("Invalid scanner at {index}") }
 		}
 	});
-	main_window.invoke_study_update();
+	main_window.invoke_update_studies();
 	Ok(studies)
 }
 

@@ -12,8 +12,6 @@ export struct Scanner {
 
 export component ScannerSetup inherits Dialog {
     in-out property <Scanner> scanner;
-    height: 200px;
-    preferred-width: 400px;
     callback confirm();
     callback canceled();
     GridBox {

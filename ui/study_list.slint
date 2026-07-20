@@ -4,8 +4,8 @@ export component StudyList inherits VerticalBox
 {
 	in property <[[StandardListViewItem]]> studies;
 	in-out property <[string]> scanners;
-	in-out property <int> selected;
-	callback update();
+	in-out property <int> selected_scanner;
+	callback update_studies();
 	horizontal-stretch:1;
 	Text {text: "Studies";}
     StandardTableView {
@@ -26,8 +26,8 @@ export component StudyList inherits VerticalBox
 		}
 		ComboBox {
 			model: scanners;
-			current-index <=> selected;
-			selected(value) => update();
+			current-index <=> selected_scanner;
+			selected(value) => update_studies();
 		}
 	}
 }

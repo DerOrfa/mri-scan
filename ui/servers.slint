@@ -11,8 +11,6 @@ export struct Server {
 
 export component ServerSetup inherits Dialog {
     in-out property <Server> server;
-    height: 150px;
-    preferred-width: 400px;
     callback confirm();
     callback canceled();
     GridBox {
