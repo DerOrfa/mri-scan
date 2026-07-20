@@ -3608,6 +3608,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "mri-scan"
+version = "0.1.0"
+dependencies = [
+ "appconfig",
+ "async-compat",
+ "chrono",
+ "dicom",
+ "dimse",
+ "futures",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "tokio",
+]
+
+[[package]]
 name = "muda"
 version = "0.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5360,25 +5379,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "spin_on",
-]
-
-[[package]]
-name = "slint-rust-template"
-version = "0.1.0"
-dependencies = [
- "appconfig",
- "async-compat",
- "chrono",
- "dicom",
- "dimse",
- "futures",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
- "tokio",
 ]
 
 [[package]]
