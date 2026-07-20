@@ -16,8 +16,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
-use printers::common::base::printer::Printer;
-use printers::{get_default_printer, get_printers};
+use printers::get_printers;
 use regex::Regex;
 use tokio::sync::Mutex;
 use crate::http::lookup;
@@ -75,10 +74,12 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 
 fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>){
 	let printers = Rc::new(VecModel::from(get_printers()));
-	let printer_names = Rc::new(MapModel::new(printers.clone(),|s|s.name.to_shared_string()));
+	let printer_names = Rc::new(MapModel::new(printers.clone(),|p|
+		format!("{} ({})",p.system_name,p.location).to_shared_string()
+	));
 	main_window.set_printer_list(printer_names.into());
 	main_window.on_print(|index|{dbg!(index);});
-	if let Some(selected) = printers.iter().position(|p|p.name == conf.selected_printer) {
+	if let Some(selected) = printers.iter().position(|p|p.system_name == conf.selected_printer) {
 		main_window.set_selected_printer(selected as i32)
 	}
 }
