@@ -4,8 +4,11 @@ export component StudyList inherits VerticalBox
 {
 	in property <[[StandardListViewItem]]> studies;
 	in-out property <[string]> scanners;
+	in-out property <[string]> printers;
 	in-out property <int> selected_scanner;
+	in-out property <int> selected_printer;
 	callback update_studies();
+	callback print(int);
 	horizontal-stretch:1;
 	Text {text: "Studies";}
     StandardTableView {
@@ -28,6 +31,15 @@ export component StudyList inherits VerticalBox
 			model: scanners;
 			current-index <=> selected_scanner;
 			selected(value) => update_studies();
+		}
+		Button {
+			text: "Print";
+			enabled: printers.length>0;
+			clicked => {print(print_select.current-index)}
+		}
+		print_select:=ComboBox {
+			model: printers;
+			current-index <=> selected_printer;
 		}
 	}
 }

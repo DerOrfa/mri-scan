@@ -16,6 +16,8 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
+use printers::common::base::printer::Printer;
+use printers::{get_default_printer, get_printers};
 use regex::Regex;
 use tokio::sync::Mutex;
 use crate::http::lookup;
@@ -32,6 +34,8 @@ pub struct Study{
 }
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
+	setup_printers(main_window,&conf);
+
 	let studies= Rc::new(VecModel::<Study>::default());
 	let sorted_studies = studies.clone().sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
 	let mapped_studies = Rc::new(MapModel::new(sorted_studies,|s|{
@@ -67,6 +71,16 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 	});
 	main_window.invoke_update_studies();
 	Ok(studies)
+}
+
+fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>){
+	let printers = Rc::new(VecModel::from(get_printers()));
+	let printer_names = Rc::new(MapModel::new(printers.clone(),|s|s.name.to_shared_string()));
+	main_window.set_printer_list(printer_names.into());
+	main_window.on_print(|index|{dbg!(index);});
+	if let Some(selected) = printers.iter().position(|p|p.name == conf.selected_printer) {
+		main_window.set_selected_printer(selected as i32)
+	}
 }
 
 fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Regex>) -> dimse::error::Result<Option<Study>>

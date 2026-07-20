@@ -23,6 +23,7 @@ pub struct Config {
 	servers: ModelList<Server>,
 	scanner: ModelList<Scanner>,
 	selected_scanner:i32,
+	selected_printer:String,
 	blacklist:ModelList<SharedString>,
 	window_size: (f32,f32)
 }

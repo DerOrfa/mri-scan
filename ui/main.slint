@@ -13,10 +13,13 @@ export component MainWindow inherits Window {
     in-out property <[Scanner]> scanners;
     in property <[[StandardListViewItem]]> studies;
     in-out property <[string]> scanner_list;
+    in property <[string]> printer_list;
 	in-out property <int> selected_scanner;
+	in-out property <int> selected_printer;
 	callback update_studies();
     callback change_server(int);
     callback change_scanner(int);
+    callback print(int);
     HorizontalBox {
 		VerticalBox {
 			ScannerList {
@@ -34,7 +37,10 @@ export component MainWindow inherits Window {
         	scanners:scanner_list;
         	studies: studies;
         	selected_scanner <=> selected_scanner;
+        	selected_printer <=> selected_printer;
+        	printers: printer_list;
         	update_studies => {update_studies()}
+        	print(index) => {print(index)}
 		}
 	}
 }
