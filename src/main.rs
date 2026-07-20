@@ -11,7 +11,7 @@ use std::ops::Deref;
 use std::rc::Rc;
 use appconfig::AppConfigManager;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use slint::{LogicalSize, Model, VecModel};
+use slint::{LogicalSize, Model, SharedString, ToSharedString, VecModel};
 
 slint::include_modules!();
 
@@ -23,6 +23,7 @@ pub struct Config {
 	servers: ModelList<Server>,
 	scanner: ModelList<Scanner>,
 	selected_scanner:i32,
+	blacklist:ModelList<SharedString>,
 	window_size: (f32,f32)
 }
 
@@ -41,8 +42,10 @@ impl<T> Serialize for ModelList<T> where T: Serialize + Clone + 'static {
 
 fn main() -> Result<(), slint::PlatformError> {
 	let main_window = MainWindow::new()?;
+	let blacklist = ["warmup", "Siemens Service"];
+	let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
 	let config = Rc::from(RefCell::from(
-		Config{window_size:(500.,400.),..Default::default()}
+		Config{window_size:(500.,400.),blacklist,..Default::default()}
 	));
 
 	let manager = AppConfigManager::new(

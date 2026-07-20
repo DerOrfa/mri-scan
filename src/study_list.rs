@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
+use regex::Regex;
 use tokio::sync::Mutex;
 use crate::http::lookup;
 
@@ -53,12 +54,13 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 
 	let main_window_clone = main_window.clone_strong();
 	let studies_clone = studies.clone();
+	let blacklist = conf.blacklist.0.clone();
 	main_window.on_study_update(move||{
 		let scanners= main_window_clone.get_scanners();
 		if scanners.row_count()>0{
 			let index = main_window_clone.get_selected_scanner();
 			if let Some(scanner) = scanners.row_data(index as usize){
-				let update = update_studies(studies_clone.clone(), scanner, servers.clone());
+				let update = update_studies(studies_clone.clone(), blacklist.clone(), scanner, servers.clone());
 				spawn_local(Compat::new(update)).unwrap();
 			} else { println!("Invalid scanner at {index}") }
 		}
@@ -67,8 +69,15 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 	Ok(studies)
 }
 
-fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::error::Result<Study>
+fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Regex>) -> dimse::error::Result<Option<Study>>
 {
+	let name = String::take_opt(&mut obj, tags::PATIENT_NAME)?.unwrap_or(String::from("<--unknown-->")).to_shared_string();
+	for black in blacklist{
+		if black.is_match(&name){
+			println!("Ignoring study {name} as it was balcklisted by {black}");
+			return Ok(None)
+		}
+	}
 	let date = String::take_opt(&mut obj, tags::STUDY_DATE)?
 		.and_then(|d| NaiveDate::from_ymd_opt(
 			i32::from_str(&d[..4]).expect("Date should be a valid i32"),
@@ -81,7 +90,6 @@ fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::error::R
 			u32::from_str(&d[2..4]).expect("Date should be a valid u32"),
 			u32::from_str(&d[4..6]).expect("Date should be a valid u32"),
 		));
-	let name = String::take_opt(&mut obj, tags::PATIENT_NAME)?.unwrap_or(String::from("<--unknown-->")).to_shared_string();
 	let id = String::take(&mut obj, tags::STUDY_INSTANCE_UID)?;
 	let timestamp = match (date, time) {
 		(Some(d), Some(t)) => Some(NaiveDateTime::new(d, t)),
@@ -91,14 +99,18 @@ fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::error::R
 	println!("Adding study {} to list",name);
 	let study = Study {id,name, timestamp, ..Default::default() };
 	studies.push(study.clone());
-	Ok(study)
+	Ok(Some(study))
 }
 
-pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner, servers:Rc<VecModel<Server>>)
+pub async fn update_studies(studies: Rc<VecModel<Study>>, blacklist:Rc<VecModel<SharedString>>, scanner: Scanner, servers:Rc<VecModel<Server>>)
 {
 	// @todo should only run, if scanner is online
 	println!("Updating studies on scanner {}", scanner.name);
 	studies.clear();
+	let blacklist:Vec<_> = blacklist.iter().filter_map(|s|{
+		Regex::new(s.as_str()).map_err(|e|println!("Regex Error: {e} when parsing {s}")).ok()
+	}).collect();
+
 	let client = match ScannerManager::get(&scanner).await{
 		Ok(client) => client,
 		Err(e) => {
@@ -122,9 +134,9 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner, serv
 	while let Some(p) = pending.next().await{
 		if let Ok(p)=p
 		{
-			match insert(p, &studies)
+			match insert(p, &studies, &blacklist)
 			{
-				Ok(study) => {
+				Ok(Some(study)) => {
 					let client_clone=client.clone();
 					let studies_clone=studies.clone();
 					let servers_clone=servers.clone();
@@ -132,6 +144,7 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner, serv
 						check_instances(client_clone, studies_clone, study.id.as_str(), servers_clone).await
 					})).unwrap();
 				}
+				Ok(None) => {}
 				Err(e) => println!("Error inserting into studies: {e}"),
 			}
 		} else { println!("{}",p.err().unwrap()) }
