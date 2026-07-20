@@ -105,6 +105,7 @@ fn sorted_insert(mut obj:InMemDicomObject, studies:&VecModel<Study>) -> dimse::e
 
 pub async fn update_studies(studies: Rc<VecModel<Study>>, scanner: Scanner, servers:Rc<VecModel<Server>>)
 {
+	// @todo should only run, if scanner is online
 	println!("Updating studies on scanner {}", scanner.name);
 	studies.clear();
 	let client = match ScannerManager::get(&scanner).await{

@@ -41,7 +41,7 @@ impl ScannerManager
 			.map(|addr|FullAeAddr::new(&scn.aet,addr))
 		{
 			Ok(addr) =>
-				Client::new(addr.into(), Option::<&str>::None, []).await
+				Client::new(addr.into(), Some(scn.calling_aet.as_str()), []).await
 					.map_err(|e| e.to_string()),
 			Err(e) => Err(e.to_string()),
 		}?;
@@ -69,17 +69,29 @@ impl ScannerManager
 			}
 		}
 	}
+	async fn probe(scn: &Scanner) -> Result<bool,String>
+	{
+		match SocketAddr::from_str(scn.address.as_str())
+			.map(|addr|FullAeAddr::new(&scn.aet,addr))
+		{
+			Ok(addr) =>
+				Client::probe(addr.into(), Some(scn.calling_aet.as_str())).await
+					.map(|_|true)
+					.map_err(|e| e.to_string()),
+			Err(e) => Err(e.to_string()),
+		}
+	}
 	async fn check_scanners(scanners: Rc<VecModel<Scanner>>) {
 		let mut set = JoinSet::new();
 		for (scn,index) in scanners.iter().zip(0..){
 			set.spawn(async move {
-				(Self::echo(&scn).await,index)
+				(Self::probe(&scn).await,index)
 			});
 		}
 		for (r,index) in set.join_all().await{
 			let mut data = scanners.row_data(index).unwrap();
 			data.online = r.unwrap_or_else(|e| {
-				println!("{e}");
+				println!("Failed to connect scanner {}: {e}",data.name);
 				false
 			});
 			scanners.set_row_data(index,data);

@@ -4,6 +4,7 @@ import { Palette, GridBox, StandardButton, LineEdit, VerticalBox, ListView, Butt
 export struct Scanner {
     name: string,
     aet: string,
+    calling_aet: string,
     address: string,
     id: int,
     online: bool,
@@ -36,6 +37,13 @@ export component ScannerSetup inherits Dialog {
                 text: "address:";
             }
             LineEdit {text <=> scanner.address;}
+        }
+        Row {
+            Text {
+                vertical-alignment: center;
+                text: "calling AET:";
+            }
+            LineEdit {text <=> scanner.calling_aet;}
         }
         Row {HorizontalLayout {}}
     }
