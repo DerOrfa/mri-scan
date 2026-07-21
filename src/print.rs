@@ -1,7 +1,7 @@
 use printers::common::base::errors::PrintersError;
 use printers::common::base::job::PrinterJobOptions;
 use printers::common::base::printer::Printer;
-use printers::common::converters::{Converter, GhostscriptConverterOptions};
+use printers::common::converters::Converter;
 use slint::{Model, VecModel};
 use crate::study_list::{Study, StudyState};
 
