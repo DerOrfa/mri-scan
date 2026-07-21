@@ -20,6 +20,7 @@ use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use crate::print::print;
 
 #[derive(Default,Debug,Clone)]
 pub enum StudyState{
@@ -44,7 +45,6 @@ pub struct Study{
 }
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
-	setup_printers(main_window,&conf);
 
 	let studies= Rc::new(VecModel::<Study>::default());
 	let sorted_studies = studies.clone().sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
@@ -70,6 +70,9 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 			StandardListViewItem::from(s.found_in.unwrap_or_default()),
 	   ])).into()
 	}));
+
+	setup_printers(main_window,&conf,studies.clone());
+
 	let scanner_names = Rc::new(MapModel::new(scanners,|s|s.name));
 	main_window.set_scanner_list(scanner_names.into());
 	main_window.set_selected_scanner(conf.selected_scanner);
@@ -92,16 +95,21 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 	Ok(studies)
 }
 
-fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>){
+fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:Rc<VecModel<Study>>){
 	let printers = Rc::new(VecModel::from(get_printers()));
 	let printer_names = Rc::new(MapModel::new(printers.clone(),|p|
 		format!("{} ({})",p.system_name,p.location).to_shared_string()
 	));
 	main_window.set_printer_list(printer_names.into());
-	main_window.on_print(|index|{dbg!(index);});
 	if let Some(selected) = printers.iter().position(|p|p.system_name == conf.selected_printer) {
 		main_window.set_selected_printer(selected as i32)
 	}
+	main_window.on_print(move|index|{
+		let printer = printers.row_data(index as usize).expect("Invalid printer");
+		if let Err(e) = print(studies.borrow(), &printer){
+			println!("Printer Error: {e:?}");
+		}
+	});
 }
 
 fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Regex>) -> dimse::error::Result<Option<Study>>

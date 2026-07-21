@@ -48,6 +48,7 @@ fn main() -> Result<(), slint::PlatformError> {
 	let blacklist = ["warmup", "Siemens Service"];
 	let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
 	let selected_printer = get_default_printer().map(|p|p.system_name).unwrap_or_default();
+	dbg!(&selected_printer);
 	let config = Rc::from(RefCell::from(
 		Config{window_size:(500.,400.),blacklist,selected_printer,..Default::default()}
 	));
