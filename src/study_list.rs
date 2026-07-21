@@ -1,4 +1,4 @@
-use std::borrow::Borrow;
+use crate::http::lookup;
 use crate::scanners::ScannerManager;
 use crate::{Config, MainWindow, Scanner, Server};
 use async_compat::Compat;
@@ -10,21 +10,32 @@ use dicom::object::InMemDicomObject;
 use dimse::client::ClientAssociation;
 use dimse::{RetrieveLevel, Taker};
 use futures::StreamExt;
+use printers::get_printers;
+use regex::Regex;
 use slint::{spawn_local, ComponentHandle, MapModel, Model, ModelExt, SharedString, StandardListViewItem, ToSharedString, VecModel};
+use std::borrow::Borrow;
 use std::cell::Ref;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
-use printers::get_printers;
-use regex::Regex;
 use tokio::sync::Mutex;
-use crate::http::lookup;
 
+#[derive(Default,Debug,Clone)]
+pub enum StudyState{
+	#[default]
+	Waiting,
+	Lookup,
+	NotFound,
+	Collecting,
+	ImagesMissing,
+	Ok,
+}
 #[derive(Default, Debug,Clone)]
 pub struct Study{
-	name: SharedString,
 	id:String,
+	state:StudyState,
+	name: SharedString,
 	timestamp: Option<NaiveDateTime>,
 	on_scanner:Option<u32>,
 	missing:Option<u32>,
@@ -41,7 +52,16 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 		let timestamp_str = s.timestamp.map(|ts|
 		ts.format("%H:%M:%S %Y-%m-%d").to_shared_string())
 			.unwrap_or_else(|| "<--unknown-->".to_shared_string());
+		let state_str = match s.state {
+			StudyState::Waiting => "⭕",
+			StudyState::Lookup => "🔍",
+			StudyState::NotFound => "❌",
+			StudyState::Collecting => "⏳",
+			StudyState::ImagesMissing => "❌",
+			StudyState::Ok => "✅",
+		};
 		Rc::new(VecModel::from_iter([
+			StandardListViewItem::from(state_str),
 			StandardListViewItem::from(s.name.clone()),
 			StandardListViewItem::from(timestamp_str),
 			StandardListViewItem::from(s.on_scanner.map(|v| v.to_shared_string()).unwrap_or_default()),
@@ -175,11 +195,18 @@ fn set_study(study: Study,studies:Rc<VecModel<Study>>) -> Result<(), String> {
 		Ok(studies.set_row_data(index,study))
 	} else { Err(format!("Study {} does not exist", study.id)) }
 }
+fn set_study_state(state: StudyState,id:&str,studies:Rc<VecModel<Study>>) -> Result<(), String> {
+	if let Some(mut s) = get_study(id, &studies){
+		s.state=state;
+		set_study(s,studies)
+	} else { Err(format!("Study {} does not exist", id)) }
+}
 
 async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecModel<Study>>, study_id:&str, servers:Rc<VecModel<Server>>) -> Result<(),String>
 {
 	let mut client = client.lock().await;
 	println!("Checking series for study {}", study_id);
+	set_study_state(StudyState::Lookup,study_id,studies.clone())?;
 	let mut study = get_study(study_id,studies.borrow()).ok_or(format!("Study {} not found", study_id))?;
 	let peer = client.peer_address().clone();
 	let mut sc_instances =client.find(RetrieveLevel::IMAGE, [
@@ -209,11 +236,15 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 	if let Some((server,study_id)) = first.unwrap().await.map_err(|e| e.to_string())?
 	{
 		study.found_in = Some(server.name.clone());
+		study.state = StudyState::Collecting;
 		set_study(study.clone(),studies.clone())?;
 		let check = server.check_images(study_id,on_scanner).await;
 		study.missing = Some(check.1);
 		study.orphan = Some(check.2);
+		study.state = if check.1 > 0  {StudyState::ImagesMissing} else { StudyState::Ok };
 		set_study(study.clone(),studies.clone())?;
+	} else {
+		set_study_state(StudyState::NotFound,study_id,studies.clone())?;
 	}
 	Ok(())
 }
