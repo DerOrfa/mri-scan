@@ -71,7 +71,10 @@ fn main() -> Result<(), slint::PlatformError> {
 	main_window.run()?;
 	let scale = main_window.window().scale_factor();
 	let size = main_window.window().size().to_logical(scale);
-	config.borrow_mut().window_size = (size.width,size.height);
+	let mut conf = config.borrow_mut();
+	conf.window_size = (size.width,size.height);
+	conf.selected_printer = main_window.get_printer_list().row_data(main_window.get_selected_printer() as usize).unwrap_or_default().to_string();
+	drop(conf);
 
 	if let Err(e) = manager.save(){
 		println!("Failed to save config {}", e);

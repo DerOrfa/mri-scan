@@ -100,10 +100,10 @@ fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:Rc<VecMo
 	let printer_names = Rc::new(MapModel::new(printers.clone(),|p|
 		format!("{} ({})",p.system_name,p.location).to_shared_string()
 	));
-	main_window.set_printer_list(printer_names.into());
-	if let Some(selected) = printers.iter().position(|p|p.system_name == conf.selected_printer) {
+	if let Some(selected) = printer_names.iter().position(|p|p == conf.selected_printer) {
 		main_window.set_selected_printer(selected as i32)
 	}
+	main_window.set_printer_list(printer_names.into());
 	main_window.on_print(move|index|{
 		let printer = printers.row_data(index as usize).expect("Invalid printer");
 		if let Err(e) = print(studies.borrow(), &printer){
