@@ -34,13 +34,13 @@ pub enum StudyState{
 #[derive(Default, Debug,Clone)]
 pub struct Study{
 	id:String,
-	state:StudyState,
-	name: SharedString,
-	timestamp: Option<NaiveDateTime>,
-	on_scanner:Option<u32>,
+	pub(crate) state:StudyState,
+	pub(crate) name: SharedString,
+	pub(crate) timestamp: Option<NaiveDateTime>,
+	pub(crate) on_scanner:Option<u32>,
 	missing:Option<u32>,
 	orphan:Option<u32>,
-	found_in: Option<SharedString>
+	pub(crate) found_in: Option<SharedString>
 }
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
