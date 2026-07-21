@@ -69,7 +69,7 @@ export component ScannerList inherits VerticalLayout {
 		    border-color: Palette.border;
 			border-width: 1px;
 			ListView {
-			    preferred-width: 150px;
+			    preferred-width: 200px;
 				for svr in scanners : VerticalBox {
 					Button {
 						text: svr.name + (svr.online ? " online":" offline");

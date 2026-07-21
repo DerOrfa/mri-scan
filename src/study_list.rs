@@ -34,13 +34,13 @@ pub enum StudyState{
 #[derive(Default, Debug,Clone)]
 pub struct Study{
 	id:String,
-	state:StudyState,
-	name: SharedString,
-	timestamp: Option<NaiveDateTime>,
-	on_scanner:Option<u32>,
+	pub(crate) state:StudyState,
+	pub(crate) name: SharedString,
+	pub(crate) timestamp: Option<NaiveDateTime>,
+	pub(crate) on_scanner:Option<u32>,
 	missing:Option<u32>,
 	orphan:Option<u32>,
-	found_in: Option<SharedString>
+	pub(crate) found_in: Option<SharedString>
 }
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
@@ -96,8 +96,10 @@ fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>){
 	let printers = Rc::new(VecModel::from(get_printers()));
 	let printer_names = Rc::new(MapModel::new(printers.clone(),|s|s.name.to_shared_string()));
 	main_window.set_printer_list(printer_names.into());
-	main_window.on_print(|index|{dbg!(index);});
-	if let Some(selected) = printers.iter().position(|p|p.name == conf.selected_printer) {
+	main_window.on_print(|index|{
+		dbg!(index);
+	});
+	if let Some(selected) = printers.iter().position(|p|p.system_name == conf.selected_printer) {
 		main_window.set_selected_printer(selected as i32)
 	}
 }

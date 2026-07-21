@@ -5,11 +5,13 @@ pub mod scanners;
 mod servers;
 mod study_list;
 mod http;
+mod print;
 
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::rc::Rc;
 use appconfig::AppConfigManager;
+use printers::get_default_printer;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use slint::{LogicalSize, Model, SharedString, ToSharedString, VecModel};
 
@@ -45,8 +47,9 @@ fn main() -> Result<(), slint::PlatformError> {
 	let main_window = MainWindow::new()?;
 	let blacklist = ["warmup", "Siemens Service"];
 	let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
+	let selected_printer = get_default_printer().map(|p|p.system_name).unwrap_or_default();
 	let config = Rc::from(RefCell::from(
-		Config{window_size:(500.,400.),blacklist,..Default::default()}
+		Config{window_size:(500.,400.),blacklist,selected_printer,..Default::default()}
 	));
 
 	let manager = AppConfigManager::new(
