@@ -22,6 +22,7 @@ printers = "2.3.0"
 x11 = ["slint/backend-winit-x11"]
 wayland = ["slint/backend-winit-wayland"]
 qt = ["slint/backend-qt"]
+tls = ["reqwest/default-tls"]
 
 [target.'cfg(target_os = "linux")'.dependencies.slint]
 version = "1.17"
