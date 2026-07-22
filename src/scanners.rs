@@ -102,6 +102,12 @@ impl ScannerManager
 
 pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Scanner>>, slint::PlatformError> {
 	let scanner_setup = Rc::new(ScannerSetup::new()?);
+
+	for (mut scanner,idx) in conf.scanner.0.iter().zip(0usize..){
+		scanner.online = false;
+		conf.scanner.0.set_row_data(idx,scanner);
+	}
+
 	let scanner_list = conf.scanner.0.clone();
 
 	let mdl = scanner_list.clone();

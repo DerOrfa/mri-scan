@@ -39,6 +39,11 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 	let server_setup = Rc::new(ServerSetup::new()?);
 	let srv= server_setup.clone();
 
+	for (mut server,idx) in conf.servers.0.iter().zip(0usize..){
+		server.online = false;
+		conf.servers.0.set_row_data(idx,server);
+	}
+
 	let server_list = conf.servers.0.clone();
 
 	let mdl = server_list.clone();
