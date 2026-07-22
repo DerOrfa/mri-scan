@@ -1,0 +1,67 @@
+import { Scanner } from "scanners.slint";
+import { Palette } from "std-widgets.slint";
+
+export component ScannerSelector inherits Rectangle {
+    // Toggles shown in the group.
+    in property <[Scanner]> items;
+    // Two-way; index of the active toggle.
+    in-out property <int> selected: 0;
+    // Fired with the new `selected` index.
+    callback changed(int);
+    callback edit_scanner(int);
+
+    background: transparent;
+    height: 36px;
+    horizontal-stretch: 0;
+
+
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+
+        for item[idx] in items: Rectangle {
+            property <bool> active: idx == root.selected;
+            min-width: t.preferred-width + 24px;
+
+            surface := Rectangle {
+                x: 0;
+                y: touch.pressed ? 1px : 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: 8px;
+                background: active
+                    ? Palette.accent-background
+                    : (touch.has-hover && item.online ? Palette.alternate-background : Palette.control-background);
+
+                t := Text {
+                    x: (parent.width  - self.preferred-width)  / 2;
+                    y: (parent.height - self.preferred-height) / 2;
+                    text: item.name;
+                    color: active
+                        ? Palette.accent-foreground
+                        : Palette.control-foreground;
+                    font-size: 14px;
+                    font-weight: 500;
+                }
+
+                animate y, background {
+                    duration: 150ms;
+                    easing: cubic-bezier(0.4, 0.0, 0.2, 1.0);
+                }
+            }
+
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                	if(item.online) {
+						root.selected = idx;
+						root.changed(idx);
+                	}
+                }
+                double-clicked => {
+					edit_scanner(idx)
+                }
+            }
+        }
+    }
+}
