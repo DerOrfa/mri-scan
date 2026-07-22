@@ -219,6 +219,7 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 	let peer = client.peer_address().clone();
 	let mut sc_instances =client.find(RetrieveLevel::IMAGE, [
 		InMemElement::new(tags::STUDY_INSTANCE_UID, VR::UI, study.id.as_str()),
+		InMemElement::new(tags::SERIES_INSTANCE_UID, VR::UI, PrimitiveValue::Empty),
 		InMemElement::new(tags::SOP_INSTANCE_UID, VR::UI, PrimitiveValue::Empty),
 	]).await.map_err(|e| e.to_string())?;
 	let servers = servers.iter().into_iter().collect::<Vec<_>>();
