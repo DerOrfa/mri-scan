@@ -60,7 +60,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 	slint::spawn_local(Compat::new(check_servers(server_list.clone()))).unwrap();
 
 	let mdl = server_list.clone();
-	main_window.on_change_server(move|id| {
+	main_window.on_edit_server(move|id| {
 		if let Some(server) = mdl.iter().find(|s| s.id == id) {
 			server_setup.set_server(server);
 		} else {

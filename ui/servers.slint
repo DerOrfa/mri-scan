@@ -42,7 +42,7 @@ export component ServerSetup inherits Dialog {
 
 export component ServerList inherits VerticalLayout {
     in-out property <[Server]> servers;
-    callback change_server(int);
+    callback edit_server(int);
     in property <string> title;
 	VerticalBox {
 		Text {
@@ -58,14 +58,14 @@ export component ServerList inherits VerticalLayout {
 				for svr in servers : VerticalBox {
 					Button {
 						text: svr.name + (svr.online ? " online":" offline");
-						clicked => change_server(svr.id);
+						clicked => edit_server(svr.id);
 					}
 				}
 			}
 		}
 		Button {
 			text:"Add server";
-			clicked => change_server(-1);
+			clicked => edit_server(-1);
 		}
 	}
 }

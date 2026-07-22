@@ -19,6 +19,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
+use dicom::dump::dump_object;
 use tokio::sync::Mutex;
 use crate::print::print;
 
@@ -73,25 +74,18 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 
 	setup_printers(main_window,&conf,studies.clone());
 
-	let scanner_names = Rc::new(MapModel::new(scanners,|s|s.name));
-	main_window.set_scanner_list(scanner_names.into());
 	main_window.set_selected_scanner(conf.selected_scanner);
 	main_window.set_studies(mapped_studies.into());
 
-	let main_window_clone = main_window.clone_strong();
 	let studies_clone = studies.clone();
 	let blacklist = conf.blacklist.0.clone();
-	main_window.on_update_studies(move||{
-		let scanners= main_window_clone.get_scanners();
-		if scanners.row_count()>0{
-			let index = main_window_clone.get_selected_scanner();
-			if let Some(scanner) = scanners.row_data(index as usize){
-				let update = update_studies(studies_clone.clone(), blacklist.clone(), scanner, servers.clone());
-				spawn_local(Compat::new(update)).unwrap();
-			} else { println!("Invalid scanner at {index}") }
-		}
+	main_window.on_update_studies(move|idx|{
+		if let Some(scanner) = scanners.row_data(idx as usize){
+			let update = update_studies(studies_clone.clone(), blacklist.clone(), scanner, servers.clone());
+			spawn_local(Compat::new(update)).unwrap();
+		} else { println!("Invalid scanner at {idx}") }
 	});
-	main_window.invoke_update_studies();
+	main_window.invoke_update_studies(main_window.get_selected_scanner());
 	Ok(studies)
 }
 
@@ -235,25 +229,30 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 					if first.is_none(){
 						first = Some(tokio::spawn(lookup(uid,"instances",servers.clone())));
 					}
-				} else { println!("Invalid instance from {peer}") }
+				} else {
+					println!("Invalid instance from {peer} in returned object");
+					let _ = dump_object(&o);
+				}
 			}
 			Err(e) => {println!("{e}")}
 		}
 	}
 	drop(sc_instances);
 	drop(client);
-	if let Some((server,study_id)) = first.unwrap().await.map_err(|e| e.to_string())?
-	{
-		study.found_in = Some(server.name.clone());
-		study.state = StudyState::Collecting;
-		set_study(study.clone(),studies.clone())?;
-		let check = server.check_images(study_id,on_scanner).await;
-		study.missing = Some(check.1);
-		study.orphan = Some(check.2);
-		study.state = if check.1 > 0  {StudyState::ImagesMissing} else { StudyState::Ok };
-		set_study(study.clone(),studies.clone())?;
-	} else {
-		set_study_state(StudyState::NotFound,study_id,studies.clone())?;
+	if let Some(first) = first {
+		if let Some((server,study_id)) = first.await.map_err(|e| e.to_string())?
+		{
+			study.found_in = Some(server.name.clone());
+			study.state = StudyState::Collecting;
+			set_study(study.clone(),studies.clone())?;
+			let check = server.check_images(study_id,on_scanner).await;
+			study.missing = Some(check.1);
+			study.orphan = Some(check.2);
+			study.state = if check.1 > 0  {StudyState::ImagesMissing} else { StudyState::Ok };
+			set_study(study.clone(),studies.clone())?;
+		} else {
+			set_study_state(StudyState::NotFound,study_id,studies.clone())?;
+		}
 	}
 	Ok(())
 }

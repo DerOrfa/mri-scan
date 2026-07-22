@@ -1,46 +1,56 @@
 // Copyright © SixtyFPS GmbH <info@slint.dev>
 // SPDX-License-Identifier: MIT
 
-import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox, HorizontalBox } from "std-widgets.slint";
+import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox, HorizontalBox, ComboBox } from "std-widgets.slint";
 import { Server, ServerList } from "servers.slint";
 export { Server, ServerSetup } from "servers.slint";
-import { Scanner, ScannerList } from "scanners.slint";
+import { Scanner } from "scanners.slint";
 import { StudyList } from "study_list.slint";
+import { ScannerSelector } from "scanner-selector.slint";
 export { Scanner, ScannerSetup } from "scanners.slint";
 
 export component MainWindow inherits Window {
     in-out property <[Server]> servers;
     in-out property <[Scanner]> scanners;
     in property <[[StandardListViewItem]]> studies;
-    in-out property <[string]> scanner_list;
     in property <[string]> printer_list;
 	in-out property <int> selected_scanner;
 	in-out property <int> selected_printer;
-	callback update_studies();
-    callback change_server(int);
-    callback change_scanner(int);
+	callback update_studies(int);
+    callback edit_server(int);
+    callback edit_scanner(int);
     callback print(int);
-    HorizontalBox {
-		VerticalBox {
-			ScannerList {
-				title: "Scanners";
-				scanners: scanners;
-				change_scanner(i) => change_scanner(i);
+
+    VerticalBox {
+		HorizontalBox {
+			ScannerSelector {
+    			horizontal-stretch: 1;
+				items: scanners;
+				selected: selected_scanner;
+				changed(idx) => {update_studies(idx)}
+				edit_scanner(idx) => {edit_scanner(idx)}
 			}
-			ServerList {
-				title: "Servers";
-				servers: servers;
-				change_server(i) => change_server(i);
-			}
+    		Button {
+    			horizontal-stretch: 0;
+    			text: "+";
+    			clicked => {edit_scanner(-1)}
+    		}
 		}
 		StudyList {
-        	scanners:scanner_list;
+        	scanners:scanners;
         	studies: studies;
         	selected_scanner <=> selected_scanner;
-        	selected_printer <=> selected_printer;
-        	printers: printer_list;
-        	update_studies => {update_studies()}
-        	print(index) => {print(index)}
 		}
+		HorizontalBox {
+    		Button {
+    			text: "Print";
+    			enabled: printer_list.length>0;
+    			clicked => {print(print_select.current-index)}
+    		}
+    		print_select:=ComboBox {
+    			model: printer_list;
+    			current-index <=> selected_printer;
+    		}
+    	}
 	}
 }

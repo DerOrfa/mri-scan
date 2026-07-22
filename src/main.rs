@@ -45,7 +45,7 @@ impl<T> Serialize for ModelList<T> where T: Serialize + Clone + 'static {
 
 fn main() -> Result<(), slint::PlatformError> {
 	let main_window = MainWindow::new()?;
-	let blacklist = ["warmup", "Siemens Service"];
+	let blacklist = ["warmup", "Siemens Service", "Service Patient"];
 	let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
 	let selected_printer = get_default_printer().map(|p|p.system_name).unwrap_or_default();
 	dbg!(&selected_printer);

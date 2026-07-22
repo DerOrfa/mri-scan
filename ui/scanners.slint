@@ -1,4 +1,4 @@
-import { Palette, GridBox, StandardButton, LineEdit, VerticalBox, ListView, Button } from "std-widgets.slint";
+import { Palette, GridBox, LineEdit, StandardButton, Button } from "std-widgets.slint";
 
 @rust-attr(derive(serde::Serialize, serde::Deserialize))
 export struct Scanner {
@@ -12,8 +12,7 @@ export struct Scanner {
 
 export component ScannerSetup inherits Dialog {
     in-out property <Scanner> scanner;
-    callback confirm();
-    callback canceled();
+    callback remove(int);
     GridBox {
         Row {
             Text {
@@ -45,42 +44,11 @@ export component ScannerSetup inherits Dialog {
         }
         Row {HorizontalLayout {}}
     }
-    StandardButton {
-    	kind: ok;
-    	clicked => confirm();
-	}
-    StandardButton {
-    	kind: cancel;
-    	clicked => canceled();
-	}
-}
-
-export component ScannerList inherits VerticalLayout {
-    in-out property <[Scanner]> scanners;
-    callback change_scanner(int);
-    in property <string> title;
-	VerticalBox {
-		Text {
-			text: title;
-			horizontal-alignment:center;
-		}
-		Rectangle {
-			background: Palette.alternate-background;
-		    border-color: Palette.border;
-			border-width: 1px;
-			ListView {
-			    preferred-width: 200px;
-				for svr in scanners : VerticalBox {
-					Button {
-						text: svr.name + (svr.online ? " online":" offline");
-						clicked => change_scanner(svr.id);
-					}
-				}
-			}
-		}
-		Button {
-			text:"Add scanner";
-			clicked => change_scanner(-1);
-		}
-	}
+    StandardButton {kind: ok;}
+    StandardButton {kind: cancel;}
+    Button {
+    	text: "remove";
+    	dialog-button-role: action;
+    	clicked => {remove(scanner.id)}
+    }
 }
