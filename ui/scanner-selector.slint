@@ -1,5 +1,14 @@
-import { Scanner } from "scanners.slint";
 import { Palette } from "std-widgets.slint";
+
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct Scanner {
+    name: string,
+    aet: string,
+    calling_aet: string,
+    address: string,
+    id: int,
+    online: bool,
+}
 
 export component ScannerSelector inherits Rectangle {
     // Toggles shown in the group.
@@ -8,7 +17,6 @@ export component ScannerSelector inherits Rectangle {
     in-out property <int> selected: 0;
     // Fired with the new `selected` index.
     callback changed(int);
-    callback edit_scanner(int);
 
     background: transparent;
     height: 36px;
@@ -57,9 +65,6 @@ export component ScannerSelector inherits Rectangle {
 						root.selected = idx;
 						root.changed(idx);
                 	}
-                }
-                double-clicked => {
-					edit_scanner(idx)
                 }
             }
         }

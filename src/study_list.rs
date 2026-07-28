@@ -1,30 +1,30 @@
+use crate::config::Config;
 use crate::http::lookup;
 use crate::scanners::ScannerManager;
-use crate::{Config, MainWindow, Scanner, Server};
+use crate::servers::Server;
+use crate::{MainWindow, Scanner};
 use async_compat::Compat;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use dicom::core::{PrimitiveValue, VR};
 use dicom::dictionary_std::tags;
-use dicom::object::mem::InMemElement;
+use dicom::dump::dump_object;
 use dicom::object::InMemDicomObject;
+use dicom::object::mem::InMemElement;
 use dimse::client::ClientAssociation;
 use dimse::{RetrieveLevel, Taker};
 use futures::StreamExt;
-use printers::get_printers;
 use regex::Regex;
-use slint::{spawn_local, ComponentHandle, MapModel, Model, ModelExt, SharedString, StandardListViewItem, ToSharedString, VecModel};
+use slint::{MapModel, Model, ModelExt, SharedString, StandardListViewItem, ToSharedString, VecModel, spawn_local};
 use std::borrow::Borrow;
 use std::cell::Ref;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
-use dicom::dump::dump_object;
 use tokio::sync::Mutex;
-use crate::print::print;
 
-#[derive(Default,Debug,Clone)]
-pub enum StudyState{
+#[derive(Default, Debug, Clone)]
+pub enum StudyState {
 	#[default]
 	Waiting,
 	Lookup,
@@ -36,16 +36,16 @@ pub enum StudyState{
 #[derive(Default, Debug,Clone)]
 pub struct Study{
 	id:String,
-	pub(crate) state:StudyState,
-	pub(crate) name: SharedString,
-	pub(crate) timestamp: Option<NaiveDateTime>,
-	pub(crate) on_scanner:Option<u32>,
+	pub state:StudyState,
+	pub name: SharedString,
+	pub timestamp: Option<NaiveDateTime>,
+	pub on_scanner:Option<u32>,
 	missing:Option<u32>,
 	orphan:Option<u32>,
-	pub(crate) found_in: Option<SharedString>
+	pub found_in: Option<SharedString>
 }
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<Scanner>>, servers:Rc<VecModel<Server>>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
 
 	let studies= Rc::new(VecModel::<Study>::default());
 	let sorted_studies = studies.clone().sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
@@ -72,13 +72,13 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 	   ])).into()
 	}));
 
-	setup_printers(main_window,&conf,studies.clone());
-
 	main_window.set_selected_scanner(conf.selected_scanner);
 	main_window.set_studies(mapped_studies.into());
 
 	let studies_clone = studies.clone();
 	let blacklist = conf.blacklist.0.clone();
+	let scanners = conf.scanners.0.clone();
+	let servers = conf.servers.0.clone();
 	main_window.on_update_studies(move|idx|{
 		if let Some(scanner) = scanners.row_data(idx as usize){
 			let update = update_studies(studies_clone.clone(), blacklist.clone(), scanner, servers.clone());
@@ -89,29 +89,12 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>, scanners:Rc<VecModel<S
 	Ok(studies)
 }
 
-fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:Rc<VecModel<Study>>){
-	let printers = Rc::new(VecModel::from(get_printers()));
-	let printer_names = Rc::new(MapModel::new(printers.clone(),|p|
-		format!("{} ({})",p.system_name,p.location).to_shared_string()
-	));
-	if let Some(selected) = printer_names.iter().position(|p|p == conf.selected_printer) {
-		main_window.set_selected_printer(selected as i32)
-	}
-	main_window.set_printer_list(printer_names.into());
-	main_window.on_print(move|index|{
-		let printer = printers.row_data(index as usize).expect("Invalid printer");
-		if let Err(e) = print(studies.borrow(), &printer){
-			println!("Printer Error: {e:?}");
-		}
-	});
-}
-
 fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Regex>) -> dimse::error::Result<Option<Study>>
 {
 	let name = String::take_opt(&mut obj, tags::PATIENT_NAME)?.unwrap_or(String::from("<--unknown-->")).to_shared_string();
 	for black in blacklist{
 		if black.is_match(&name){
-			println!("Ignoring study {name} as it was balcklisted by {black}");
+			println!("Ignoring study {name} as it was blacklisted by {black}");
 			return Ok(None)
 		}
 	}

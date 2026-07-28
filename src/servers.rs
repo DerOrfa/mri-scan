@@ -1,78 +1,121 @@
-use crate::{Config, MainWindow, Server, ServerSetup};
-use async_compat::Compat;
-use slint::{ComponentHandle, Model, VecModel};
+use crate::config::Config;
+use futures::future::LocalBoxFuture;
+use futures::FutureExt;
+use serde::{Deserialize, Serialize};
+use slint::{Model, ModelExt, SharedString, VecModel};
 use std::cell::Ref;
+use std::collections::HashMap;
 use std::rc::Rc;
+use async_compat::Compat;
+use tokio::sync::Mutex;
 use tokio::task::JoinSet;
+use crate::{ConfigDlg, PeerEntry};
 
-async fn check_servers(model: Rc<VecModel<Server>>) {
-	let mut set = JoinSet::new();
-	for (svr,index) in model.iter().zip(0..){
-		set.spawn(async move {
-			match reqwest::get(svr.url.as_str()).await {
-				Ok(_) => {
-					let is_rudicom= reqwest::get(format!("{}/api/info",svr.url)).await
-						.map(|res| res.status().is_success());
-					(is_rudicom,index)
-				},
-				Err(e) => (Err(e),index)
-			}
-		});
+#[derive(Deserialize, Serialize, Default, Clone)]
+pub struct Server{
+	pub name:SharedString,
+	pub url:SharedString,
+	pub is_rudicom:bool,
+	pub online:bool,
+}
+
+#[derive(Clone,Default)]
+pub struct ServerManager{
+	servers: Rc<VecModel<Server>>,
+	check_buffer:Rc<Mutex<HashMap<usize,LocalBoxFuture<'static,reqwest::Result<bool>>>>>
+}
+
+impl ServerManager{
+	pub fn new(conf: Ref<Config>) -> Self{
+		let server_manager = ServerManager{ servers: conf.servers.0.clone(), ..Default::default() };
+		for (mut server,idx) in server_manager.servers.iter().zip(0usize..){
+			server.online = false;
+			conf.servers.0.set_row_data(idx,server);
+		}
+		server_manager
 	}
-	for (r,index) in set.join_all().await{
-		let mut data = model.row_data(index).unwrap();
-		match r {
+	pub fn clone_servers(&self) -> Rc<VecModel<Server>>{self.servers.clone()}
+	pub fn get(&self, idx:usize) -> Server {
+		self.servers.row_data(idx).expect("Invalid server index")
+	}
+	pub fn set(&self, idx:usize, svr:Server) {
+		self.servers.set_row_data(idx,svr)
+	}
+	pub async fn check_server(self, idx:usize){
+		let mut server = self.servers.row_data(idx).expect("Invalid index");
+		// start the request possibly throwing away any already waiting one
+		self.check_buffer.lock().await.insert(idx, Self::inner_check(server.url.to_string()).boxed_local());
+		match self.check_buffer.lock().await.get_mut(&idx).unwrap().await
+		{
 			Ok(is_rudicom) => {
-				data.online = true;
-				data.is_rudicom = is_rudicom;
+				server.online = true;
+				server.is_rudicom = is_rudicom;
 			}
 			Err(e) => {
 				println!("{e}");
-				data.online=false;
+				server.online=false;
 			}
 		}
-		model.set_row_data(index,data);
+		self.servers.set_row_data(idx,server);
+	}
+	async fn inner_check(url:String) -> Result<bool, reqwest::Error>{
+		match reqwest::get(url.as_str()).await {
+			Ok(_) => {
+				reqwest::get(format!("{}/api/info",url)).await
+					.map(|res| res.status().is_success())
+			},
+			Err(e) => Err(e)
+		}
+	}
+	pub async fn check_all(self){
+		let mut set = JoinSet::new();
+		for (server,index) in self.servers.iter().zip(0..){
+			set.spawn(async move {
+				(Self::inner_check(server.url.to_string()).await,index)
+			});
+		}
+		for (r,index) in set.join_all().await{
+			let mut server = self.servers.row_data(index).unwrap();
+			match r {
+				Ok(is_rudicom) => {
+					server.online = true;
+					server.is_rudicom = is_rudicom;
+				}
+				Err(e) => {
+					println!("{e}");
+					server.online=false;
+				}
+			}
+			self.servers.set_row_data(index,server);
+		}
 	}
 }
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Server>>, slint::PlatformError> {
-	let server_setup = Rc::new(ServerSetup::new()?);
-	let srv= server_setup.clone();
+pub fn setup(config_dlg: Rc<ConfigDlg>, conf: Ref<Config>) {
+	let server_manager = ServerManager::new(conf);
+	let server_table = server_manager.clone_servers().map(|s|
+		PeerEntry{data:Rc::new(VecModel::from_iter([s.name,s.url])).into(),online:s.online}
+	);
+	config_dlg.set_servers(Rc::new(server_table).into());
 
-	for (mut server,idx) in conf.servers.0.iter().zip(0usize..){
-		server.online = false;
-		conf.servers.0.set_row_data(idx,server);
-	}
-
-	let server_list = conf.servers.0.clone();
-
-	let mdl = server_list.clone();
-	server_setup.on_confirm(move|| {
-		let mut server = srv.get_server();
-		if let Some(pos) = mdl.iter().position(|s| s.id == server.id) {
-			mdl.set_row_data(pos, server);
-		} else {
-			server.id = mdl.row_count() as i32;
-			mdl.push(server);
+	let m = server_manager.clone();
+	config_dlg.on_edit_server(move|row,col,val|{
+		let mut server = m.get(row as usize);
+		match col {
+			0 => server.name = val,
+			1 => server.url = val,
+			_ => panic!("invalid col in server list")
 		}
-		slint::spawn_local(Compat::new(check_servers(mdl.clone()))).unwrap();
-		srv.hide().unwrap()
+		m.set(row as usize, server);
+		slint::spawn_local(Compat::new(m.clone().check_server(row as usize))).unwrap();
 	});
-	let srv= server_setup.clone();
-	server_setup.on_canceled(move || srv.hide().unwrap());
 
-	main_window.set_servers(server_list.clone().into());
-	slint::spawn_local(Compat::new(check_servers(server_list.clone()))).unwrap();
+	let servers= server_manager.clone_servers();
+	config_dlg.on_remove_server(move|row|drop(servers.remove(row as usize)));
 
-	let mdl = server_list.clone();
-	main_window.on_edit_server(move|id| {
-		if let Some(server) = mdl.iter().find(|s| s.id == id) {
-			server_setup.set_server(server);
-		} else {
-			server_setup.set_server(Server{id,..Default::default()});
-		}
-		server_setup.show().unwrap()
-	});
-	
-	Ok(server_list)
+	let servers=server_manager.clone_servers();
+	config_dlg.on_add_server(move||servers.push(Server::default()));
+
+	let m = server_manager.clone();
+	slint::spawn_local(Compat::new(m.check_all())).unwrap();
 }

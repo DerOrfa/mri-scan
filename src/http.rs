@@ -1,9 +1,9 @@
-use crate::Server;
 use reqwest::{Body, Response};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fmt::Display;
 use tokio::task::JoinSet;
+use crate::servers::Server;
 
 #[derive(Deserialize)]
 #[allow(non_snake_case,unused_variables,dead_code)]

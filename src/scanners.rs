@@ -1,20 +1,22 @@
-use crate::{Config, MainWindow, Scanner, ScannerSetup};
-use async_compat::Compat;
+use slint::ModelExt;
+use std::cell::Ref;
+use crate::{ConfigDlg, PeerEntry, Scanner};
 use dicom::dictionary_std::uids::STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND;
 use dicom::ul::FullAeAddr;
 use dimse::association::SendPayload;
 use dimse::client::{Client as Client, ClientAssociation};
 use dimse::definitions::RequestCode;
 use dimse::status::StatusOk;
-use slint::{ComponentHandle, Model, SharedString, VecModel};
-use std::cell::Ref;
+use slint::{Model, SharedString, VecModel};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::{Arc, LazyLock};
+use async_compat::Compat;
 use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinSet;
+use crate::config::Config;
 
 static CONNECTIONS:LazyLock<ScannerManager> = LazyLock::new(||ScannerManager::default());
 
@@ -69,7 +71,7 @@ impl ScannerManager
 			}
 		}
 	}
-	async fn probe(scn: &Scanner) -> Result<bool,String>
+	pub async fn probe(scn: &Scanner) -> Result<bool,String>
 	{
 		match SocketAddr::from_str(scn.address.as_str())
 			.map(|addr|FullAeAddr::new(&scn.aet,addr))
@@ -81,7 +83,7 @@ impl ScannerManager
 			Err(e) => Err(e.to_string()),
 		}
 	}
-	async fn check_scanners(scanners: Rc<VecModel<Scanner>>) {
+	pub async fn check_scanners(scanners: Rc<VecModel<Scanner>>) {
 		let mut set = JoinSet::new();
 		for (scn,index) in scanners.iter().zip(0..){
 			set.spawn(async move {
@@ -99,47 +101,44 @@ impl ScannerManager
 	}
 }
 
-
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Scanner>>, slint::PlatformError> {
-	let scanner_setup = Rc::new(ScannerSetup::new()?);
-
-	for (mut scanner,idx) in conf.scanner.0.iter().zip(0usize..){
+pub fn setup(config_dlg: Rc<ConfigDlg>, conf: Ref<Config>){
+	for (mut scanner,idx) in conf.scanners.0.iter().zip(0usize..){
 		scanner.online = false;
-		conf.scanner.0.set_row_data(idx,scanner);
+		conf.scanners.0.set_row_data(idx,scanner);
 	}
+	let scanner_table = conf.scanners.0.clone().map(|s|
+		PeerEntry{data:Rc::new(VecModel::from_iter([s.name,s.address,s.aet,s.calling_aet])).into(),online:s.online}
+	);
+	config_dlg.set_scanners(Rc::new(scanner_table).into());
 
-	let scanner_list = conf.scanner.0.clone();
-
-	let mdl = scanner_list.clone();
-	let stp= scanner_setup.clone();
-	scanner_setup.on_ok_clicked(move|| {
-		let mut scanner = stp.get_scanner();
-		if scanner.id > 0 && mdl.row_count() > scanner.id as usize  {
-			mdl.set_row_data(scanner.id as usize, scanner);
-		} else {
-			scanner.id = mdl.row_count() as i32;
-			mdl.push(scanner);
+	let m = conf.scanners.0.clone();
+	config_dlg.on_edit_scanners(move|row,col,val|{
+		let mut scanner = m.row_data(row as usize).expect("Invalid row in scanners table");
+		match col {
+			0 => scanner.name = val,
+			1 => scanner.address = val,
+			2 => scanner.aet = val,
+			3 => scanner.calling_aet = val,
+			_ => panic!("invalid col in scanner list")
 		}
-		slint::spawn_local(Compat::new(ScannerManager::check_scanners(mdl.clone()))).unwrap();
-		stp.hide().ok();
+		m.set_row_data(row as usize, scanner.clone());
+		let m = m.clone();
+		slint::spawn_local(Compat::new(async move{
+			match ScannerManager::probe(&scanner).await
+			{
+				Ok(online) => {
+					scanner.online = online;
+					m.set_row_data(row as usize, scanner);
+				}
+				Err(e) => println!("Probing Scanner {} failure: {e:?}",scanner.name)
+			}
+		})).unwrap();
 	});
-	let stp= scanner_setup.clone();
-	let mdl = scanner_list.clone();
-	scanner_setup.on_remove(move |idx| {
-		mdl.remove(idx as usize);
-		stp.hide().ok();
-	});
-	let stp= scanner_setup.clone();
-	scanner_setup.on_cancel_clicked(move || {stp.hide().ok();});
+	let scanners= conf.scanners.0.clone();
+	config_dlg.on_remove_scanner(move|row|drop(scanners.remove(row as usize)));
 
-	main_window.set_scanners(scanner_list.clone().into());
-	slint::spawn_local(Compat::new(ScannerManager::check_scanners(scanner_list.clone()))).unwrap();
+	let servers=conf.scanners.0.clone();
+	config_dlg.on_add_scanner(move||servers.push(Scanner::default()));
 
-	let mdl = scanner_list.clone();
-	main_window.on_edit_scanner(move|idx| {
-		let scanner= mdl.row_data(idx as usize).unwrap_or(Scanner{id:-1,..Default::default()});
-		scanner_setup.set_scanner(scanner);
-		scanner_setup.show().unwrap()
-	});
-	Ok(scanner_list)
+	slint::spawn_local(Compat::new(ScannerManager::check_scanners(conf.scanners.0.clone()))).unwrap();
 }

@@ -1,25 +1,17 @@
-// Copyright © SixtyFPS GmbH <info@slint.dev>
-// SPDX-License-Identifier: MIT
-
 import { Palette, ListView, VerticalBox, Button, StandardButton, TextEdit, LineEdit, GridBox, HorizontalBox, ComboBox } from "std-widgets.slint";
-import { Server, ServerList } from "servers.slint";
-export { Server, ServerSetup } from "servers.slint";
-import { Scanner } from "scanners.slint";
 import { StudyList } from "study_list.slint";
-import { ScannerSelector } from "scanner-selector.slint";
-export { Scanner, ScannerSetup } from "scanners.slint";
+import { ScannerSelector, Scanner } from "scanner-selector.slint";
+export { ConfigDlg, PeerEntry } from "config.slint";
 
 export component MainWindow inherits Window {
-    in-out property <[Server]> servers;
     in-out property <[Scanner]> scanners;
     in property <[[StandardListViewItem]]> studies;
     in property <[string]> printer_list;
 	in-out property <int> selected_scanner;
 	in-out property <int> selected_printer;
 	callback update_studies(int);
-    callback edit_server(int);
-    callback edit_scanner(int);
     callback print(int);
+    callback config();
 
     VerticalBox {
 		HorizontalBox {
@@ -28,13 +20,11 @@ export component MainWindow inherits Window {
 				items: scanners;
 				selected: selected_scanner;
 				changed(idx) => {update_studies(idx)}
-				edit_scanner(idx) => {edit_scanner(idx)}
 			}
-    		Button {
-    			horizontal-stretch: 0;
-    			text: "+";
-    			clicked => {edit_scanner(-1)}
-    		}
+			Button {
+				text: "Config";
+				clicked => {config()}
+			}
 		}
 		StudyList {
         	scanners:scanners;
@@ -47,7 +37,7 @@ export component MainWindow inherits Window {
     			enabled: printer_list.length>0;
     			clicked => {print(print_select.current-index)}
     		}
-    		print_select:=ComboBox {
+    		print_select := ComboBox {
     			model: printer_list;
     			current-index <=> selected_printer;
     		}

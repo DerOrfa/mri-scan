@@ -1,8 +1,14 @@
+use std::borrow::Borrow;
+use std::cell::Ref;
+use std::rc::Rc;
 use printers::common::base::errors::PrintersError;
 use printers::common::base::job::PrinterJobOptions;
 use printers::common::base::printer::Printer;
 use printers::common::converters::Converter;
-use slint::{Model, VecModel};
+use printers::get_printers;
+use slint::{MapModel, Model, ToSharedString, VecModel};
+use crate::config::Config;
+use crate::MainWindow;
 use crate::study_list::{Study, StudyState};
 
 fn identify(s:&Study) -> String{
@@ -26,4 +32,21 @@ pub fn print(studies:&VecModel<Study>, printer:&Printer) -> Result<u64, Printers
 		raw_properties: &[],
 		converter: Converter::None,
 	})
+}
+
+pub fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:Rc<VecModel<Study>>){
+	let printers = Rc::new(VecModel::from(get_printers()));
+	let printer_names = Rc::new(MapModel::new(printers.clone(),|p|
+		format!("{} ({})",p.system_name,p.location).to_shared_string()
+	));
+	if let Some(selected) = printer_names.iter().position(|p|p == conf.selected_printer) {
+		main_window.set_selected_printer(selected as i32)
+	}
+	main_window.set_printer_list(printer_names.into());
+	main_window.on_print(move|index|{
+		let printer = printers.row_data(index as usize).expect("Invalid printer");
+		if let Err(e) = print(studies.borrow(), &printer){
+			println!("Printer Error: {e:?}");
+		}
+	});
 }

@@ -1,0 +1,77 @@
+import { VerticalBox, HorizontalBox, ListView, LineEdit, Button, StandardButton, TabWidget } from "std-widgets.slint";
+
+export struct PeerEntry {online:bool,data:[string]}
+
+component EditTable inherits VerticalBox {
+	callback edited(int,int,string);
+	callback add();
+	callback remove(int);
+	in property <[string]> cols;
+	in property <[PeerEntry]> data;
+	HorizontalBox {
+		Text {width: 15px;}
+		for col in cols : Text {
+			text:col;
+			horizontal-alignment: center;
+		}
+		Text{width:10px;}
+	}
+	ListView {
+		for row_data[row] in data : HorizontalLayout {
+			Text {
+				width: 15px;
+				horizontal-alignment: center;
+				vertical-alignment: center;
+				text: row-data.online?"✅":"❌";
+			}
+			for cell[col] in row_data.data : LineEdit {
+				text: cell;
+				accepted(text) => {edited(row,col,text)}
+			}
+			Button {
+				text:"-";
+				width: 25px;
+				clicked => {remove(row)}
+			}
+		}
+	}
+	Button {
+		text: "+";
+		clicked => {add()}
+	}
+}
+
+export component ConfigDlg inherits Dialog {
+    callback edit_server(int,int,string);
+    callback remove_server(int);
+    callback add_server();
+	in property <[PeerEntry]> servers;
+    callback edit_scanners(int,int,string);
+    callback remove_scanner(int);
+    callback add_scanner();
+	in property <[PeerEntry]> scanners;
+
+	TabWidget {
+		Tab {
+			title: "Scanners";
+			EditTable {
+				edited(row,col,value) => {edit_scanners(row, col, value)}
+				remove(row) => {remove_scanner(row)}
+				add => {add_scanner()}
+				cols: ["Name", "Address", "AET", "Calling AET" ];
+				data: scanners;
+			}
+		}
+		Tab {
+			title: "Servers";
+			EditTable {
+				edited(row,col,value) => {edit_server(row, col, value)}
+				remove(row) => {remove_server(row)}
+				add => {add_server()}
+				cols: ["Name","URL"];
+				data: servers;
+			}
+		}
+	}
+	StandardButton {kind: close;clicked => {root.hide()}}
+}
