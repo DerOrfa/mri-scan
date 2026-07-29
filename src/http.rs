@@ -2,6 +2,10 @@ use reqwest::{Body, Response};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fmt::Display;
+use std::pin::pin;
+use std::task::Poll;
+use futures::{FutureExt, Stream, StreamExt, TryStreamExt};
+use futures::stream::poll_fn;
 use tokio::task::JoinSet;
 use crate::servers::Server;
 
@@ -112,21 +116,17 @@ impl Server {
 }
 
 /// Look in all given servers for the image with the given uid
-/// Will return the first server where the image is found
-pub async fn lookup(uid:impl Display, table:impl Display, servers:Vec<Server>) -> Option<(Server,String)> {
+/// Will return all servers where the image is found
+pub fn lookup(uid:impl Display, table:impl Display, servers:Vec<Server>) -> impl Stream<Item=(Server,String)>
+{
 	let mut jobs = JoinSet::new();
 	for server in servers.into_iter().filter(|server| server.online) {
 		let uid = uid.to_string();
 		let table = table.to_string();
 		jobs.spawn(async move {
-			(server.clone(),server.lookup(uid,table).await)
+			server.lookup(uid,table).await.ok().flatten().map(|(_,parent)|(server,parent))
 		});
 	}
-	while let Some((server,r)) = jobs.join_next().await.transpose().unwrap(){
-		if let Ok(Some((_,top_id))) = r
-		{
-			return Some((server,top_id));
-		}
-	}
-	None
+	poll_fn(move |ctx|pin!(jobs.join_next()).poll(ctx))
+		.filter_map(|r|async move {r.ok().flatten()})	
 }

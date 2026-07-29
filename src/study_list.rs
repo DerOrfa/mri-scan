@@ -17,10 +17,12 @@ use regex::Regex;
 use slint::{MapModel, Model, ModelExt, SharedString, StandardListViewItem, ToSharedString, VecModel, spawn_local};
 use std::borrow::Borrow;
 use std::cell::Ref;
+use std::cmp::min;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 use std::sync::Arc;
+use tokio::pin;
 use tokio::sync::Mutex;
 
 #[derive(Default, Debug, Clone)]
@@ -210,7 +212,7 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 					set_study(study.clone(),studies.clone())?;
 					on_scanner.insert(uid.clone());
 					if first.is_none(){
-						first = Some(tokio::spawn(lookup(uid,"instances",servers.clone())));
+						first = Some(lookup(uid,"instances",servers.clone()));
 					}
 				} else {
 					println!("Invalid instance from {peer} in returned object");
@@ -223,17 +225,27 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 	drop(sc_instances);
 	drop(client);
 	if let Some(first) = first {
-		if let Some((server,study_id)) = first.await.map_err(|e| e.to_string())?
+		pin!(first);
+		while let Some((server,study_id)) = first.next().await
 		{
-			study.found_in = Some(server.name.clone());
-			study.state = StudyState::Collecting;
+			println!("{study_id} found in {}, checking", server.name);
+			study.found_in = Some(match study.found_in{
+				Some(existing) => format!("{existing}, {}",server.name).to_shared_string(),
+				None => server.name.clone()
+			});
+			study.state = match study.state{
+				StudyState::Waiting | StudyState::Lookup | StudyState::NotFound => StudyState::Collecting,
+				other => other
+			};
 			set_study(study.clone(),studies.clone())?;
-			let check = server.check_images(study_id,on_scanner).await;
-			study.missing = Some(check.1);
-			study.orphan = Some(check.2);
-			study.state = if check.1 > 0  {StudyState::ImagesMissing} else { StudyState::Ok };
+			let check = server.check_images(study_id,on_scanner.clone()).await;
+			study.missing = Some(min(study.missing.unwrap_or(u32::MAX), check.1));
+			study.orphan = Some(min(study.orphan.unwrap_or(u32::MAX), check.2));
+			study.state = if study.missing.unwrap() > 0  {StudyState::ImagesMissing} else { StudyState::Ok };
 			set_study(study.clone(),studies.clone())?;
-		} else {
+		}
+		// neither missing, nor ok, so no server was found
+		if !matches!(study.state, StudyState::ImagesMissing|StudyState::Ok){
 			set_study_state(StudyState::NotFound,study_id,studies.clone())?;
 		}
 	}
