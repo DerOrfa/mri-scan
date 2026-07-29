@@ -22,7 +22,8 @@ export component MainWindow inherits Window {
 				changed(idx) => {update_studies(idx)}
 			}
 			Button {
-				text: "Config";
+				icon: @image-url("settings.svg");
+				Tooltip {text: @markdown("settings");}
 				clicked => {config()}
 			}
 		}

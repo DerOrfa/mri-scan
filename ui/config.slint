@@ -50,6 +50,8 @@ export component ConfigDlg inherits Dialog {
     callback remove_scanner(int);
     callback add_scanner();
 	in property <[PeerEntry]> scanners;
+    min-height: 500px;
+    min-width: 1000px;
 
 	TabWidget {
 		Tab {
