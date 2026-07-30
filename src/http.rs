@@ -1,13 +1,12 @@
+use crate::servers::Server;
+use futures::stream::poll_fn;
+use futures::{Stream, StreamExt};
 use reqwest::{Body, Response};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fmt::Display;
 use std::pin::pin;
-use std::task::Poll;
-use futures::{FutureExt, Stream, StreamExt, TryStreamExt};
-use futures::stream::poll_fn;
 use tokio::task::JoinSet;
-use crate::servers::Server;
 
 #[derive(Deserialize)]
 #[allow(non_snake_case,unused_variables,dead_code)]

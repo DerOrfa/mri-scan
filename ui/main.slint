@@ -13,6 +13,9 @@ export component MainWindow inherits Window {
     callback print(int);
     callback config();
 
+	icon: @image-url("icon.svg");
+	title: "MRI Scan";
+
     VerticalBox {
 		HorizontalBox {
 			ScannerSelector {
