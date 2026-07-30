@@ -4,18 +4,22 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-tokio = { version = "1.52.3", features = ["rt-multi-thread", "net", "io-util"] }
+tokio = { version = "1.53", features = ["rt-multi-thread", "net", "io-util"] }
 async-compat = "0.2.5"
 reqwest = { version = "0.13.4", default-features = false, features = ["charset", "http2","json"] }
 dimse = {git = "https://github.com/DerOrfa/dimse.git"}
 dicom = "0.10.0"
 appconfig = "0.2.1"
-serde = { version = "1.0.228", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
 futures = "0.3.32"
 chrono = "0.4.45"
 serde_json = "1.0.150"
 regex = "1.13.1"
 printers = "2.3.0"
+clap = {version = "4", features = ["derive","string"]}
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+toml = "0.8.23"
 
 # On linux feature "wayland" OR "x11" is needed
 [features]

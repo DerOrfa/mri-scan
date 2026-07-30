@@ -7,7 +7,48 @@ use slint::{ComponentHandle, Model, SharedString, ToSharedString, VecModel};
 use slint::LogicalSize;
 use std::cell::RefCell;
 use std::ops::Deref;
+use std::path::PathBuf;
 use std::rc::Rc;
+use clap::builder::PossibleValue;
+use clap::{Parser, ValueEnum};
+use tracing::Level;
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::Layer;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+#[derive(Clone)]
+pub struct LogLevel(Level);
+
+impl ValueEnum for LogLevel
+{
+	fn value_variants<'a>() -> &'a [Self]
+	{
+		&[
+			LogLevel(Level::TRACE),
+			LogLevel(Level::DEBUG),
+			LogLevel(Level::INFO),
+			LogLevel(Level::WARN),
+			LogLevel(Level::ERROR)
+		]
+	}
+
+	fn to_possible_value(&self) -> Option<PossibleValue> {
+		let alias= self.0.to_string().to_lowercase();
+		Some(PossibleValue::new(self.0.as_str()).alias(alias))
+	}
+}
+
+#[derive(Parser)]
+#[command(author, version, about, long_about = None)]
+pub struct Cli {
+	/// logging level
+	#[arg(long, default_value = Level::WARN.as_str())]
+	pub log_level:LogLevel,
+	/// override config
+	#[arg(long)]
+	pub config: Option<PathBuf>,
+}
 
 #[derive(Default)]
 pub struct ModelList<T>(pub Rc<VecModel<T>>);
@@ -25,19 +66,35 @@ pub struct Config {
 impl Config {
 	pub fn setup(main_window: &MainWindow) -> AppConfigManager<Self>
 	{
+		let cli = Cli::parse();
+
 		// setting up config
 		let blacklist = ["warmup", "Siemens Service", "Service Patient"];
 		let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
 		let selected_printer = get_default_printer().map(|p|p.system_name).unwrap_or_default();
+		let default_cfg = Config { window_size: (500., 400.), blacklist, selected_printer, ..Default::default() };
 
-		let config_manager = AppConfigManager::new(
-			RefCell::new(Config{window_size:(500.,400.),blacklist,selected_printer,..Default::default()}).into(),
-			env!("CARGO_CRATE_NAME"), // CRATE_BIN_NAME etc..,
-			"cbs.mpg.de",
-		);
-		if let Err(e) = config_manager.load(){
-			println!("Failed to load config {}", e);
-		}
+		let config_manager = if let Some(conf_file) = cli.config
+			.map(std::fs::read_to_string).map(|v|v.map_err(|e|println!("{e}")).ok())
+			.flatten()
+		{
+			let conf:Config = toml::from_str(&conf_file).map_err(|e|println!("{e}")).ok().unwrap_or(default_cfg);
+			AppConfigManager::new(
+				RefCell::new(conf).into(),
+				env!("CARGO_CRATE_NAME"), // CRATE_BIN_NAME etc..,
+				"cbs.mpg.de",
+			)
+		} else {
+			let config_manager = AppConfigManager::new(
+				RefCell::new(default_cfg).into(),
+				env!("CARGO_CRATE_NAME"), // CRATE_BIN_NAME etc..,
+				"cbs.mpg.de",
+			);
+			if let Err(e) = config_manager.load() {
+				println!("Failed to load config {}", e);
+			}
+			config_manager
+		};
 		let size = config_manager.data().borrow_mut().window_size;
 		main_window.window().set_size(LogicalSize{ width: size.0, height: size.1 });
 
@@ -53,6 +110,32 @@ impl Config {
 
 		config_manager
 	}
+	fn parse() -> Cli {
+		let ret = Cli::parse();
+
+		#[cfg(windows)]
+		let ansi = match ansi_term::enable_ansi_support() {
+			Ok(_) => true,
+			Err(e) => {
+				eprintln!("Failed to enable ansi color support (error code {e})");
+				false
+			},
+		};
+		#[cfg(not(windows))]
+		let ansi = true;
+
+		let tracing = tracing_subscriber::registry();
+		#[cfg(feature = "instrumentation")]
+		let tracing = tracing.with(ConsoleLayer::builder().with_default_env().spawn());
+		tracing.with(
+			tracing_subscriber::fmt::layer()
+				.with_ansi(ansi)
+				.with_filter(LevelFilter::from_level(ret.log_level.0))
+		)
+			.init();
+		ret
+	}
+
 }
 
 impl<'de,T> Deserialize<'de> for ModelList<T> where T:Deserialize<'de> {

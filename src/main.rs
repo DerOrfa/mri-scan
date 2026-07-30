@@ -8,8 +8,16 @@ mod http;
 mod print;
 mod config;
 
+use std::path::PathBuf;
+use clap::builder::PossibleValue;
+use clap::{Parser, ValueEnum};
 use slint::Model;
 use crate::print::setup_printers;
+use tracing::Level;
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::Layer;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 slint::include_modules!();
 
