@@ -1,21 +1,17 @@
 use crate::servers::Server;
 use crate::{scanners, servers, ConfigDlg, MainWindow, Scanner};
 use appconfig::AppConfigManager;
+use clap::builder::PossibleValue;
+use clap::{Parser, ValueEnum};
 use printers::get_default_printer;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use slint::{ComponentHandle, Model, SharedString, ToSharedString, VecModel};
 use slint::LogicalSize;
+use slint::{ComponentHandle, Model, SharedString, ToSharedString, VecModel};
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::rc::Rc;
-use clap::builder::PossibleValue;
-use clap::{Parser, ValueEnum};
 use tracing::Level;
-use tracing::level_filters::LevelFilter;
-use tracing_subscriber::Layer;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
 
 #[derive(Clone)]
 pub struct LogLevel(Level);
@@ -110,32 +106,6 @@ impl Config {
 
 		config_manager
 	}
-	fn parse() -> Cli {
-		let ret = Cli::parse();
-
-		#[cfg(windows)]
-		let ansi = match ansi_term::enable_ansi_support() {
-			Ok(_) => true,
-			Err(e) => {
-				eprintln!("Failed to enable ansi color support (error code {e})");
-				false
-			},
-		};
-		#[cfg(not(windows))]
-		let ansi = true;
-
-		let tracing = tracing_subscriber::registry();
-		#[cfg(feature = "instrumentation")]
-		let tracing = tracing.with(ConsoleLayer::builder().with_default_env().spawn());
-		tracing.with(
-			tracing_subscriber::fmt::layer()
-				.with_ansi(ansi)
-				.with_filter(LevelFilter::from_level(ret.log_level.0))
-		)
-			.init();
-		ret
-	}
-
 }
 
 impl<'de,T> Deserialize<'de> for ModelList<T> where T:Deserialize<'de> {

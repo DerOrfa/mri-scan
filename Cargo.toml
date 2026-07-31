@@ -33,6 +33,9 @@ version = "1.17"
 features = ["compat-1-2", "renderer-winit-skia", "std", "serde"]
 default-features = false
 
+[target.'cfg(target_os = "windows")'.dependencies.ansi_term]
+version = "0.12.1"
+
 [target.'cfg(not(target_os = "linux"))'.dependencies.slint]
 version = "1.17"
 features = ["serde"]
