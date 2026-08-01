@@ -10,6 +10,7 @@ use slint::{MapModel, Model, ToSharedString, VecModel};
 use tracing::error;
 use crate::config::Config;
 use crate::MainWindow;
+use crate::model_list::ModelList;
 use crate::study_list::{Study, StudyState};
 
 fn identify(s:&Study) -> String{
@@ -35,7 +36,7 @@ pub fn print(studies:&VecModel<Study>, printer:&Printer) -> Result<u64, Printers
 	})
 }
 
-pub fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:Rc<VecModel<Study>>){
+pub fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:ModelList<Study>){
 	let printers = Rc::new(VecModel::from(get_printers()));
 	let printer_names = Rc::new(MapModel::new(printers.clone(),|p|
 		format!("{} ({})",p.system_name,p.location).to_shared_string()

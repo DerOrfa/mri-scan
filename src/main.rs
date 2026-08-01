@@ -7,6 +7,7 @@ mod study_list;
 mod http;
 mod print;
 mod config;
+mod model_list;
 
 use crate::print::setup_printers;
 use slint::Model;

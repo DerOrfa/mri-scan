@@ -11,6 +11,7 @@ use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tracing::warn;
 use crate::{ConfigDlg, PeerEntry};
+use crate::model_list::ModelList;
 
 #[derive(Deserialize, Serialize, Default, Clone)]
 pub struct Server{
@@ -22,20 +23,20 @@ pub struct Server{
 
 #[derive(Clone,Default)]
 pub struct ServerManager{
-	servers: Rc<VecModel<Server>>,
+	servers: ModelList<Server>,
 	check_buffer:Rc<Mutex<HashMap<usize,LocalBoxFuture<'static,reqwest::Result<bool>>>>>
 }
 
 impl ServerManager{
 	pub fn new(conf: Ref<Config>) -> Self{
-		let server_manager = ServerManager{ servers: conf.servers.0.clone(), ..Default::default() };
+		let server_manager = ServerManager{ servers: conf.servers.clone(), ..Default::default() };
 		for (mut server,idx) in server_manager.servers.iter().zip(0usize..){
 			server.online = false;
-			conf.servers.0.set_row_data(idx,server);
+			conf.servers.set_row_data(idx,server);
 		}
 		server_manager
 	}
-	pub fn clone_servers(&self) -> Rc<VecModel<Server>>{self.servers.clone()}
+	pub fn clone_servers(&self) -> ModelList<Server>{self.servers.clone()}
 	pub fn get(&self, idx:usize) -> Server {
 		self.servers.row_data(idx).expect("Invalid server index")
 	}

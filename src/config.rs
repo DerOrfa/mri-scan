@@ -16,6 +16,7 @@ use tracing::level_filters::LevelFilter;
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
+use crate::model_list::ModelList;
 
 #[derive(Clone)]
 pub struct LogLevel(Level);
@@ -50,8 +51,6 @@ pub struct Cli {
 	pub config: Option<PathBuf>,
 }
 
-#[derive(Default)]
-pub struct ModelList<T>(pub Rc<VecModel<T>>);
 
 #[derive(Deserialize, Serialize, Default)]
 pub struct Config {
@@ -90,7 +89,7 @@ impl Config {
 
 		// setting up config
 		let blacklist = ["warmup", "Siemens Service", "Service Patient"];
-		let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
+		let blacklist = ModelList::new(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
 		let selected_printer = get_default_printer().map(|p|p.system_name).unwrap_or_default();
 		let default_cfg = Config { window_size: (500., 400.), blacklist, selected_printer, ..Default::default() };
 
@@ -127,7 +126,7 @@ impl Config {
 		servers::setup(config_dlg.clone(), config_manager.data().borrow());
 		scanners::setup(config_dlg, config_manager.data().borrow());
 
-		main_window.set_scanners(config_manager.borrow().scanners.0.clone().into());
+		main_window.set_scanners(config_manager.borrow().scanners.clone().into());
 
 		config_manager
 	}
@@ -136,12 +135,12 @@ impl Config {
 impl<'de,T> Deserialize<'de> for ModelList<T> where T:Deserialize<'de> {
 	fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: Deserializer<'de>	{
 		let v:Vec<T> = Deserialize::deserialize(deserializer)?;
-		Ok(ModelList(Rc::new(VecModel::from_iter(v.into_iter()))))
+		Ok(ModelList::new(VecModel::from_iter(v.into_iter())))
 	}
 }
 impl<T> Serialize for ModelList<T> where T: Serialize + Clone + 'static {
 	fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error> where S: Serializer
 	{
-		self.0.deref().iter().collect::<Vec<T>>().serialize(serializer)
+		self.deref().iter().collect::<Vec<T>>().serialize(serializer)
 	}
 }

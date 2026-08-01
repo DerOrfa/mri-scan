@@ -14,7 +14,7 @@ use dimse::client::ClientAssociation;
 use dimse::{RetrieveLevel, Taker};
 use futures::StreamExt;
 use regex::Regex;
-use slint::{MapModel, Model, ModelExt, SharedString, StandardListViewItem, ToSharedString, VecModel, spawn_local};
+use slint::{MapModel, Model, ModelExt, SharedString, StandardListViewItem, ToSharedString, VecModel, spawn_local, ComponentHandle};
 use std::borrow::Borrow;
 use std::cell::Ref;
 use std::cmp::min;
@@ -25,6 +25,7 @@ use std::sync::Arc;
 use tokio::pin;
 use tokio::sync::Mutex;
 use tracing::{debug, error, info, warn};
+use crate::model_list::ModelList;
 
 #[derive(Default, Debug, Clone)]
 pub enum StudyState {
@@ -48,9 +49,9 @@ pub struct Study{
 	pub found_in: Option<SharedString>
 }
 
-pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<Study>>, slint::PlatformError> {
+pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<ModelList<Study>, slint::PlatformError> {
 
-	let studies= Rc::new(VecModel::<Study>::default());
+	let studies= ModelList::new(VecModel::<Study>::default());
 	let sorted_studies = studies.clone().sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
 	let mapped_studies = Rc::new(MapModel::new(sorted_studies,|s|{
 		let timestamp_str = s.timestamp.map(|ts|
@@ -79,16 +80,25 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 	main_window.set_studies(mapped_studies.into());
 
 	let studies_clone = studies.clone();
-	let blacklist = conf.blacklist.0.clone();
-	let scanners = conf.scanners.0.clone();
-	let servers = conf.servers.0.clone();
+	let blacklist = conf.blacklist.clone();
+	let mut scanners = conf.scanners.clone();
+	let servers = conf.servers.clone();
+	let main = main_window.as_weak();
+
+	scanners.on_update(move |row, scanner| {
+		let selected = main.upgrade().unwrap().get_selected_scanner();
+		if row as i32 == selected && scanner.online {
+			main.upgrade().unwrap().invoke_update_studies(row as i32);
+		}
+
+	});
+
 	main_window.on_update_studies(move|idx|{
-		if let Some(scanner) = scanners.row_data(idx as usize){
+		if let Some(scanner) = scanners.row_data(idx as usize) && scanner.online{
 			let update = update_studies(studies_clone.clone(), blacklist.clone(), scanner, servers.clone());
 			spawn_local(Compat::new(update)).unwrap();
 		} else { warn!("Invalid scanner at {idx}") }
 	});
-	main_window.invoke_update_studies(main_window.get_selected_scanner());
 	Ok(studies)
 }
 
@@ -124,9 +134,8 @@ fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Reg
 	Ok(Some(study))
 }
 
-pub async fn update_studies(studies: Rc<VecModel<Study>>, blacklist:Rc<VecModel<SharedString>>, scanner: Scanner, servers:Rc<VecModel<Server>>)
+pub async fn update_studies(studies: ModelList<Study>, blacklist:ModelList<SharedString>, scanner: Scanner, servers:ModelList<Server>)
 {
-	// @todo should only run, if scanner is online
 	info!("Updating studies on scanner {}", scanner.name);
 	studies.clear();
 	let blacklist:Vec<_> = blacklist.iter().filter_map(|s|{
@@ -176,24 +185,24 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, blacklist:Rc<VecModel<
 fn get_study(study_id:&str,studies:&VecModel<Study>) -> Option<Study> {
 	studies.iter().find(|s| s.id.as_str() == study_id)
 }
-fn set_study(study: Study,studies:Rc<VecModel<Study>>) -> Result<(), String> {
+fn set_study(study: Study,studies:ModelList<Study>) -> Result<(), String> {
 	if let Some(index)=studies.iter().position(|s| s.id.as_str() == study.id.as_str())
 	{
 		Ok(studies.set_row_data(index,study))
 	} else { Err(format!("Study {} does not exist", study.id)) }
 }
-fn set_study_state(state: StudyState,id:&str,studies:Rc<VecModel<Study>>) -> Result<(), String> {
+fn set_study_state(state: StudyState,id:&str,studies:ModelList<Study>) -> Result<(), String> {
 	if let Some(mut s) = get_study(id, &studies){
 		s.state=state;
 		set_study(s,studies)
 	} else { Err(format!("Study {} does not exist", id)) }
 }
 
-async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecModel<Study>>, study_id:&str, servers:Rc<VecModel<Server>>) -> Result<(),String>
+async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:ModelList<Study>, study_id:&str, servers:ModelList<Server>) -> Result<(),String>
 {
 	let mut client = client.lock().await;
 	info!("Checking series for study {}", study_id);
-	set_study_state(StudyState::Lookup,study_id,studies.clone())?;
+	set_study_state(StudyState::Lookup,study_id, studies.clone())?;
 	let mut study = get_study(study_id,studies.borrow()).ok_or(format!("Study {} not found", study_id))?;
 	let peer = client.peer_address().clone();
 	let mut sc_instances =client.find(RetrieveLevel::IMAGE, [
