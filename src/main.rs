@@ -10,6 +10,7 @@ mod config;
 
 use crate::print::setup_printers;
 use slint::Model;
+use tracing::warn;
 
 slint::include_modules!();
 
@@ -31,7 +32,7 @@ fn main() -> Result<(), slint::PlatformError> {
 	drop(conf);
 
 	if let Err(e) = config.save(){
-		println!("Failed to save config {}", e);
+		warn!("Failed to save config {}", e);
 	}
 	Ok(())
 }

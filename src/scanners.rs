@@ -1,12 +1,8 @@
 use slint::ModelExt;
 use std::cell::Ref;
 use crate::{ConfigDlg, PeerEntry, Scanner};
-use dicom::dictionary_std::uids::STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND;
 use dicom::ul::FullAeAddr;
-use dimse::association::SendPayload;
 use dimse::client::{Client as Client, ClientAssociation};
-use dimse::definitions::RequestCode;
-use dimse::status::StatusOk;
 use slint::{Model, SharedString, VecModel};
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -16,6 +12,7 @@ use std::sync::{Arc, LazyLock};
 use async_compat::Compat;
 use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinSet;
+use tracing::{info, warn};
 use crate::config::Config;
 
 static CONNECTIONS:LazyLock<ScannerManager> = LazyLock::new(||ScannerManager::default());
@@ -38,7 +35,7 @@ impl ScannerManager
 	}
 	async fn connect(scn: &Scanner) -> Result<Arc<Mutex<ClientAssociation>>, String>
 	{
-		println!("Connecting to scanner {}", scn.name);
+		info!("Connecting to scanner {}", scn.name);
 		let client = match SocketAddr::from_str(scn.address.as_str())
 			.map(|addr|FullAeAddr::new(&scn.aet,addr))
 		{
@@ -50,26 +47,6 @@ impl ScannerManager
 		let client = Arc::new(Mutex::new(client));
 		CONNECTIONS.connections.write().await.insert(scn.address.clone(), client.clone());
 		Ok(client)
-	}
-	async fn echo(scn: &Scanner) -> Result<bool,String>
-	{
-		let client = Self::get(scn).await?;
-		let mut client = client.lock().await;
-		let r = client.new_request(RequestCode::C_ECHO,STUDY_ROOT_QUERY_RETRIEVE_INFORMATION_MODEL_FIND,[])
-			.map_err(|e| e.to_string())?;
-		client.send_request(r).await.map_err(|e| e.to_string())?;
-		match client.receive_response(RequestCode::C_ECHO).await.map_err(|e|e.to_string())?.status
-		{
-			Ok(StatusOk::Success(_)) => Ok(true),
-			Ok(r) => {
-				println!("Unexpected reply from {} to C-ECHO: {r}",client.peer_address());
-				Ok(false)
-			},
-			Err(e) => {
-				println!("Error reply from {} to C-ECHO: {e}",client.peer_address());
-				Err(e.to_string())
-			}
-		}
 	}
 	pub async fn probe(scn: &Scanner) -> Result<bool,String>
 	{
@@ -93,7 +70,7 @@ impl ScannerManager
 		for (r,index) in set.join_all().await{
 			let mut data = scanners.row_data(index).unwrap();
 			data.online = r.unwrap_or_else(|e| {
-				println!("Failed to connect scanner {}: {e}",data.name);
+				warn!("Failed to connect scanner {}: {e}",data.name);
 				false
 			});
 			scanners.set_row_data(index,data);
@@ -130,7 +107,7 @@ pub fn setup(config_dlg: Rc<ConfigDlg>, conf: Ref<Config>){
 					scanner.online = online;
 					m.set_row_data(row as usize, scanner);
 				}
-				Err(e) => println!("Probing Scanner {} failure: {e:?}",scanner.name)
+				Err(e) => warn!("Probing Scanner {} failed: {e:?}",scanner.name)
 			}
 		})).unwrap();
 	});

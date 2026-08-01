@@ -11,7 +11,11 @@ use std::cell::RefCell;
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::rc::Rc;
-use tracing::Level;
+use tracing::{error, info, Level};
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::Layer;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 #[derive(Clone)]
 pub struct LogLevel(Level);
@@ -64,6 +68,26 @@ impl Config {
 	{
 		let cli = Cli::parse();
 
+		#[cfg(windows)]
+		let ansi = match ansi_term::enable_ansi_support(){
+			Ok(_) => true,
+			Err(e) => {
+				eprintln!("Failed to enable ansi color support (error code {e})");
+				false
+			},
+		};
+		#[cfg(not(windows))]
+		let ansi = true;
+
+		let tracing=tracing_subscriber::registry();
+		tracing.with(
+			tracing_subscriber::fmt::layer()
+				.with_ansi(ansi)
+				.with_filter(LevelFilter::from_level(cli.log_level.0))
+		)
+			.init();
+
+
 		// setting up config
 		let blacklist = ["warmup", "Siemens Service", "Service Patient"];
 		let blacklist = ModelList(VecModel::from_iter(blacklist.into_iter().map(|s|s.to_shared_string())).into());
@@ -71,10 +95,11 @@ impl Config {
 		let default_cfg = Config { window_size: (500., 400.), blacklist, selected_printer, ..Default::default() };
 
 		let config_manager = if let Some(conf_file) = cli.config
-			.map(std::fs::read_to_string).map(|v|v.map_err(|e|println!("{e}")).ok())
+			.map(std::fs::read_to_string)
+			.map(|v|v.map_err(|e|error!("failed reading config from file: {e}")).ok())
 			.flatten()
 		{
-			let conf:Config = toml::from_str(&conf_file).map_err(|e|println!("{e}")).ok().unwrap_or(default_cfg);
+			let conf:Config = toml::from_str(&conf_file).map_err(|e|error!("failed parsing config from file: {e}")).ok().unwrap_or(default_cfg);
 			AppConfigManager::new(
 				RefCell::new(conf).into(),
 				env!("CARGO_CRATE_NAME"), // CRATE_BIN_NAME etc..,
@@ -87,7 +112,7 @@ impl Config {
 				"cbs.mpg.de",
 			);
 			if let Err(e) = config_manager.load() {
-				println!("Failed to load config {}", e);
+				info!("Failed to load configuration ({e})");
 			}
 			config_manager
 		};

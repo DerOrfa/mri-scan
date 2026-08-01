@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::pin::pin;
 use tokio::task::JoinSet;
+use tracing::error;
 
 #[derive(Deserialize)]
 #[allow(non_snake_case,unused_variables,dead_code)]
@@ -90,7 +91,7 @@ impl Server {
 	pub async fn check_images(&self, study_id:impl Display, mut images:HashSet<String>) -> (u32, u32, u32) {
 		match self.get_json(format!("/studies/{study_id}/instances")).await{
 			Err(e) => {
-				println!("{e}");
+				error!("getting list of instances for study {study_id} failed ({e})");
 				(0,0,0)
 			},
 			Ok(Some(v)) if v.is_array() => {

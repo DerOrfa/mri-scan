@@ -7,6 +7,7 @@ use printers::common::base::printer::Printer;
 use printers::common::converters::Converter;
 use printers::get_printers;
 use slint::{MapModel, Model, ToSharedString, VecModel};
+use tracing::error;
 use crate::config::Config;
 use crate::MainWindow;
 use crate::study_list::{Study, StudyState};
@@ -46,7 +47,7 @@ pub fn setup_printers(main_window: &MainWindow, conf: &Ref<Config>, studies:Rc<V
 	main_window.on_print(move|index|{
 		let printer = printers.row_data(index as usize).expect("Invalid printer");
 		if let Err(e) = print(studies.borrow(), &printer){
-			println!("Printer Error: {e:?}");
+			error!("Printer Error: {e:?}");
 		}
 	});
 }

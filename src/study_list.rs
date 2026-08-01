@@ -24,6 +24,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use tokio::pin;
 use tokio::sync::Mutex;
+use tracing::{debug, error, info, warn};
 
 #[derive(Default, Debug, Clone)]
 pub enum StudyState {
@@ -85,7 +86,7 @@ pub fn setup(main_window: &MainWindow, conf: Ref<Config>) -> Result<Rc<VecModel<
 		if let Some(scanner) = scanners.row_data(idx as usize){
 			let update = update_studies(studies_clone.clone(), blacklist.clone(), scanner, servers.clone());
 			spawn_local(Compat::new(update)).unwrap();
-		} else { println!("Invalid scanner at {idx}") }
+		} else { warn!("Invalid scanner at {idx}") }
 	});
 	main_window.invoke_update_studies(main_window.get_selected_scanner());
 	Ok(studies)
@@ -96,7 +97,7 @@ fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Reg
 	let name = String::take_opt(&mut obj, tags::PATIENT_NAME)?.unwrap_or(String::from("<--unknown-->")).to_shared_string();
 	for black in blacklist{
 		if black.is_match(&name){
-			println!("Ignoring study {name} as it was blacklisted by {black}");
+			info!("Ignoring study {name} as it was blacklisted by {black}");
 			return Ok(None)
 		}
 	}
@@ -118,7 +119,6 @@ fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Reg
 		(Some(d), None) => Some(d.into()),
 		_ => None
 	};
-	println!("Adding study {} to list",name);
 	let study = Study {id,name, timestamp, ..Default::default() };
 	studies.push(study.clone());
 	Ok(Some(study))
@@ -127,16 +127,16 @@ fn insert(mut obj:InMemDicomObject, studies:&VecModel<Study>, blacklist:&Vec<Reg
 pub async fn update_studies(studies: Rc<VecModel<Study>>, blacklist:Rc<VecModel<SharedString>>, scanner: Scanner, servers:Rc<VecModel<Server>>)
 {
 	// @todo should only run, if scanner is online
-	println!("Updating studies on scanner {}", scanner.name);
+	info!("Updating studies on scanner {}", scanner.name);
 	studies.clear();
 	let blacklist:Vec<_> = blacklist.iter().filter_map(|s|{
-		Regex::new(s.as_str()).map_err(|e|println!("Regex Error: {e} when parsing {s}")).ok()
+		Regex::new(s.as_str()).map_err(|e|error!("Regex Error: {e} when parsing {s}")).ok()
 	}).collect();
 
 	let client = match ScannerManager::get(&scanner).await{
 		Ok(client) => client,
 		Err(e) => {
-			println!("Failed to connect to {}:{e}", scanner.name);
+			error!("Failed to connect to {}:{e}", scanner.name);
 			return;
 		}
 	};
@@ -150,7 +150,7 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, blacklist:Rc<VecModel<
 	let mut pending = match client_lock.find(RetrieveLevel::STUDY, ident).await
 	{
 		Ok(found) => found,
-		Err(e) => {println!("Error looking up studies on scanner {}:{e}", scanner.name); return;}
+		Err(e) => {warn!("Error looking up studies on scanner {}:{e}", scanner.name); return;}
 	};
 
 	while let Some(p) = pending.next().await{
@@ -167,9 +167,9 @@ pub async fn update_studies(studies: Rc<VecModel<Study>>, blacklist:Rc<VecModel<
 					})).unwrap();
 				}
 				Ok(None) => {}
-				Err(e) => println!("Error inserting into studies: {e}"),
+				Err(e) => warn!("Error inserting into studies: {e}"),
 			}
-		} else { println!("{}",p.err().unwrap()) }
+		} else { error!("{}",p.err().unwrap()) }
 	}
 }
 
@@ -192,7 +192,7 @@ fn set_study_state(state: StudyState,id:&str,studies:Rc<VecModel<Study>>) -> Res
 async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecModel<Study>>, study_id:&str, servers:Rc<VecModel<Server>>) -> Result<(),String>
 {
 	let mut client = client.lock().await;
-	println!("Checking series for study {}", study_id);
+	info!("Checking series for study {}", study_id);
 	set_study_state(StudyState::Lookup,study_id,studies.clone())?;
 	let mut study = get_study(study_id,studies.borrow()).ok_or(format!("Study {} not found", study_id))?;
 	let peer = client.peer_address().clone();
@@ -215,11 +215,11 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 						first = Some(lookup(uid,"instances",servers.clone()));
 					}
 				} else {
-					println!("Invalid instance from {peer} in returned object");
+					warn!("Invalid instance from {peer} in returned object");
 					let _ = dump_object(&o);
 				}
 			}
-			Err(e) => {println!("{e}")}
+			Err(e) => {error!("{e}")}
 		}
 	}
 	drop(sc_instances);
@@ -228,7 +228,7 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:Rc<VecMod
 		pin!(first);
 		while let Some((server,study_id)) = first.next().await
 		{
-			println!("{study_id} found in {}, checking", server.name);
+			debug!("{study_id} found in {}, checking", server.name);
 			study.found_in = Some(match study.found_in{
 				Some(existing) => format!("{existing}, {}",server.name).to_shared_string(),
 				None => server.name.clone()

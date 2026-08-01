@@ -9,6 +9,7 @@ use std::rc::Rc;
 use async_compat::Compat;
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
+use tracing::warn;
 use crate::{ConfigDlg, PeerEntry};
 
 #[derive(Deserialize, Serialize, Default, Clone)]
@@ -52,7 +53,7 @@ impl ServerManager{
 				server.is_rudicom = is_rudicom;
 			}
 			Err(e) => {
-				println!("{e}");
+				warn!("{e}");
 				server.online=false;
 			}
 		}
@@ -82,7 +83,7 @@ impl ServerManager{
 					server.is_rudicom = is_rudicom;
 				}
 				Err(e) => {
-					println!("{e}");
+					warn!("{e}");
 					server.online=false;
 				}
 			}
