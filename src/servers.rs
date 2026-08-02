@@ -54,7 +54,7 @@ impl ServerManager{
 				server.is_rudicom = is_rudicom;
 			}
 			Err(e) => {
-				warn!("{e}");
+				warn!("Failed probing {} ({e})",server.name);
 				server.online=false;
 			}
 		}
@@ -84,7 +84,7 @@ impl ServerManager{
 					server.is_rudicom = is_rudicom;
 				}
 				Err(e) => {
-					warn!("{e}");
+					warn!("Failed probing {} ({e})",server.name);
 					server.online=false;
 				}
 			}

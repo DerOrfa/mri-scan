@@ -228,7 +228,7 @@ async fn check_instances(client:Arc<Mutex<ClientAssociation>>, studies:ModelList
 					let _ = dump_object(&o);
 				}
 			}
-			Err(e) => {error!("{e}")}
+			Err(e) => {error!("Failed receiving data from {} ({e})",peer)}
 		}
 	}
 	drop(sc_instances);

@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock};
 use async_compat::Compat;
 use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinSet;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use crate::config::Config;
 use crate::model_list::ModelList;
 
@@ -37,11 +37,12 @@ impl ScannerManager
 	async fn connect(scn: &Scanner) -> Result<Arc<Mutex<ClientAssociation>>, String>
 	{
 		info!("Connecting to scanner {}", scn.name);
+		let aet = if scn.calling_aet.is_empty(){None}else { Some(scn.calling_aet.as_str()) };
 		let client = match SocketAddr::from_str(scn.address.as_str())
 			.map(|addr|FullAeAddr::new(&scn.aet,addr))
 		{
 			Ok(addr) =>
-				Client::new(addr.into(), Some(scn.calling_aet.as_str()), []).await
+				Client::new(addr.into(), aet, []).await
 					.map_err(|e| e.to_string()),
 			Err(e) => Err(e.to_string()),
 		}?;
@@ -51,11 +52,13 @@ impl ScannerManager
 	}
 	pub async fn probe(scn: &Scanner) -> Result<(),String>
 	{
+		debug!("Probing {}", scn.name);
+		let aet = if scn.calling_aet.is_empty(){None}else { Some(scn.calling_aet.as_str()) };
 		match SocketAddr::from_str(scn.address.as_str())
 			.map(|addr|FullAeAddr::new(&scn.aet,addr))
 		{
 			Ok(addr) =>
-				Client::probe(addr.into(), Some(scn.calling_aet.as_str())).await
+				Client::probe(addr.into(), aet).await
 					.map(|_|())
 					.map_err(|e| e.to_string()),
 			Err(e) => Err(e.to_string()),
